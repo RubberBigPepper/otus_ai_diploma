@@ -1,0 +1,376 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing, contextmanager
+from hashlib import sha256
+from io import BytesIO
+import logging
+import os
+from pathlib import Path, PureWindowsPath
+import re
+import sqlite3
+import stat
+from threading import Lock
+from tokenize import detect_encoding
+
+from .parsing import SourceParser, chunk_ranges, language_for, source_lines
+
+
+LOGGER = logging.getLogger(__name__)
+VCS_DIRS = {".git", ".hg", ".svn"}
+SEARCH_TOKEN = re.compile(r"[^\W_]+")
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS snapshot (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    total INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS files (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    language TEXT NOT NULL,
+    digest BLOB NOT NULL,
+    source TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS symbols (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    parent_id INTEGER REFERENCES symbols(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    qualified_name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    start_line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS symbols_file ON symbols(file_id);
+CREATE INDEX IF NOT EXISTS symbols_parent ON symbols(parent_id);
+CREATE TABLE IF NOT EXISTS chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    symbol_id INTEGER REFERENCES symbols(id) ON DELETE SET NULL,
+    start_line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chunks_file ON chunks(file_id);
+CREATE INDEX IF NOT EXISTS chunks_symbol ON chunks(symbol_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(path, name, code);
+CREATE TRIGGER IF NOT EXISTS remove_chunk_fts AFTER DELETE ON chunks BEGIN
+    DELETE FROM chunks_fts WHERE rowid = OLD.id;
+END;
+"""
+
+
+if os.name == "nt":
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _create_file = _kernel32.CreateFileW
+    _create_file.argtypes = (
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    )
+    _create_file.restype = wintypes.HANDLE
+    _get_file_info = _kernel32.GetFileInformationByHandleEx
+    _get_file_info.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+    _get_file_info.restype = wintypes.BOOL
+    _close_handle = _kernel32.CloseHandle
+    _close_handle.argtypes = (wintypes.HANDLE,)
+    _close_handle.restype = wintypes.BOOL
+
+    FILE_SHARE_READ_WRITE = 0x3
+    OPEN_EXISTING = 3
+    OPEN_REPARSE_POINT = 0x00200000
+    BACKUP_SEMANTICS = 0x02000000
+    FILE_ATTRIBUTE_TAG_INFO = 9
+    FILE_READ_ATTRIBUTES = 0x80
+    GENERIC_READ = 0x80000000
+    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+    def _windows_path(path: Path) -> str:
+        name = str(path)
+        if name.startswith("\\\\?\\"):
+            return name
+        if name.startswith("\\\\"):
+            return "\\\\?\\UNC\\" + name[2:]
+        return "\\\\?\\" + name
+
+    def _open_windows(path: Path, *, directory: bool):
+        access = FILE_READ_ATTRIBUTES if directory else GENERIC_READ
+        # Hold directories without FILE_SHARE_DELETE so a checked ancestor cannot be replaced.
+        handle = _create_file(
+            _windows_path(path), access, FILE_SHARE_READ_WRITE, None, OPEN_EXISTING,
+            OPEN_REPARSE_POINT | BACKUP_SEMANTICS, None,
+        )
+        if handle == INVALID_HANDLE_VALUE:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            attributes = (wintypes.DWORD * 2)()
+            if not _get_file_info(handle, FILE_ATTRIBUTE_TAG_INFO, attributes, ctypes.sizeof(attributes)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if attributes[0] & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise OSError(f"Reparse point encountered: {path}")
+            if bool(attributes[0] & stat.FILE_ATTRIBUTE_DIRECTORY) != directory:
+                raise OSError(f"Entry type changed: {path}")
+        except BaseException:
+            _close_handle(handle)
+            raise
+        return handle
+
+
+@contextmanager
+def _directory(path: Path, parent_fd: int | None = None):
+    if os.name == "nt":
+        handle = _open_windows(path, directory=True)
+        try:
+            yield None
+        finally:
+            _close_handle(handle)
+    else:
+        name = path if parent_fd is None else path.name
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        try:
+            yield fd
+        finally:
+            os.close(fd)
+
+
+def _is_link(entry: os.DirEntry) -> bool:
+    if os.name == "nt":
+        attributes = entry.stat(follow_symlinks=False).st_file_attributes
+        return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    return entry.is_symlink()
+
+
+def valid_source_path(path: str) -> bool:
+    return (
+        "\\" not in path
+        and "\0" not in path
+        and not re.search(r"[\ud800-\udfff]", path)
+        and not PureWindowsPath(path).drive
+        and all(part not in {"", ".", ".."} for part in path.split("/"))
+    )
+
+
+def _discover(root: Path, data_dir: Path, root_fd: int | None) -> list[str]:
+    paths = []
+
+    def visit(directory: Path, directory_fd: int | None):
+        scan_target = _windows_path(directory) if os.name == "nt" else directory_fd
+        with os.scandir(scan_target) as scan:
+            for entry in scan:
+                path = directory / entry.name
+                relative = path.relative_to(root).as_posix()
+                if path == data_dir or not valid_source_path(relative) or _is_link(entry):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name not in VCS_DIRS:
+                        with _directory(path, directory_fd) as child_fd:
+                            visit(path, child_fd)
+                elif language_for(relative) and entry.is_file(follow_symlinks=False):
+                    paths.append(relative)
+
+    visit(root, root_fd)
+    return sorted(paths)
+
+
+def _open_file(path: Path, directory_fd: int | None) -> int:
+    if os.name != "nt":
+        return os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
+    handle = _open_windows(path, directory=False)
+    try:
+        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        _close_handle(handle)
+        raise
+
+
+def _read_file(root: Path, root_fd: int | None, relative: str) -> bytes:
+    *parents, filename = relative.split("/")
+    directory = root
+    directory_fd = root_fd
+    with ExitStack() as stack:
+        for part in parents:
+            directory /= part
+            directory_fd = stack.enter_context(_directory(directory, directory_fd))
+        with os.fdopen(_open_file(directory / filename, directory_fd), "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode):
+                raise OSError(f"Not a regular file: {relative}")
+            raw = stream.read()
+            after = os.fstat(stream.fileno())
+            if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                after.st_size, after.st_mtime_ns, after.st_ctime_ns
+            ) or len(raw) != after.st_size:
+                raise OSError(f"File changed during read: {relative}")
+            return raw
+
+
+def _decode(raw: bytes, language: str) -> str | None:
+    if b"\0" in raw:
+        return None
+    encoding = "utf-8-sig"
+    if language == "python":
+        try:
+            encoding, _ = detect_encoding(BytesIO(raw).readline)
+        except SyntaxError:
+            pass
+    try:
+        source = raw.decode(encoding, errors="replace")
+    except (LookupError, UnicodeError):
+        source = raw.decode("utf-8-sig", errors="replace")
+    return source.replace("\r\n", "\n").replace("\r", "\n")
+
+
+class Index:
+    def __init__(self, root: Path, data_dir: Path):
+        self.root = root.absolute()
+        self.data_dir = data_dir.resolve()
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.database = self.data_dir / "index.sqlite3"
+        with closing(self._connect()) as db:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.executescript(SCHEMA)
+            snapshot = db.execute("SELECT total FROM snapshot WHERE id = 1").fetchone()
+            total = snapshot["total"] if snapshot is not None else 0
+            self._status = {
+                "state": "ready" if snapshot is not None else "idle",
+                "processed": total,
+                "total": total,
+                "languages": self._languages(db),
+            }
+        self._lock = Lock()
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="source-index")
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.database, timeout=30, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    @staticmethod
+    def _languages(db: sqlite3.Connection) -> list[str]:
+        return [row[0] for row in db.execute("SELECT DISTINCT language FROM files ORDER BY language")]
+
+    def close(self):
+        self._executor.shutdown()
+
+    def status(self) -> dict:
+        with self._lock:
+            return self._status.copy()
+
+    def start(self) -> dict:
+        with self._lock:
+            if self._status["state"] != "indexing":
+                self._status.pop("error", None)
+                self._status.update(state="indexing", processed=0, total=0)
+                self._executor.submit(self._run)
+            return self._status.copy()
+
+    def _progress(self, **updates):
+        with self._lock:
+            self._status.update(updates)
+
+    def _run(self):
+        try:
+            root = self.root.resolve(strict=True)
+            if root == self.data_dir:
+                raise ValueError("PROJECT_ROOT and DATA_DIR must be different directories")
+            with _directory(root) as root_fd:
+                paths = _discover(root, self.data_dir, root_fd)
+                self._progress(total=len(paths))
+                languages = self._refresh(root, root_fd, paths)
+            self._progress(state="ready", languages=languages)
+        except Exception as error:
+            LOGGER.exception("Index refresh failed")
+            self._progress(state="error", error=str(error))
+
+    def _refresh(self, root: Path, root_fd: int | None, paths: list[str]) -> list[str]:
+        parser = SourceParser()
+        with closing(self._connect()) as db:
+            # WAL readers keep seeing the previous committed files, symbols and FTS rows.
+            db.execute("BEGIN IMMEDIATE")
+            previous = {row["path"]: row for row in db.execute("SELECT id, path, digest FROM files")}
+            for processed, path in enumerate(paths, start=1):
+                raw = _read_file(root, root_fd, path)
+                digest = sha256(raw).digest()
+                old = previous.pop(path, None)
+                if old is None or old["digest"] != digest:
+                    if old is not None:
+                        db.execute("DELETE FROM files WHERE id = ?", (old["id"],))
+                    language = language_for(path)
+                    source = _decode(raw, language)
+                    if source is not None:
+                        self._insert_file(db, parser, path, language, digest, source)
+                self._progress(processed=processed)
+            db.executemany("DELETE FROM files WHERE id = ?", ((row["id"],) for row in previous.values()))
+            db.execute("INSERT OR REPLACE INTO snapshot(id, total) VALUES (1, ?)", (len(paths),))
+            languages = self._languages(db)
+            db.commit()
+            return languages
+
+    @staticmethod
+    def _insert_file(db, parser, path, language, digest, source):
+        language, symbols = parser.parse(path, language, source)
+        file_id = db.execute(
+            "INSERT INTO files(path, language, digest, source) VALUES (?, ?, ?, ?)",
+            (path, language, digest, source),
+        ).lastrowid
+        symbol_ids = []
+        for symbol in symbols:
+            result = db.execute(
+                """INSERT INTO symbols(file_id, parent_id, name, qualified_name, kind, start_line, end_line)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (file_id, None if symbol.parent is None else symbol_ids[symbol.parent],
+                 symbol.name, symbol.qualified_name, symbol.kind, symbol.start, symbol.end),
+            )
+            symbol_ids.append(result.lastrowid)
+
+        lines = source_lines(source)
+        filename = path.rsplit("/", 1)[-1]
+        for start, end, owner in chunk_ranges(symbols, len(lines)):
+            symbol_id = None if owner is None else symbol_ids[owner]
+            name = filename if owner is None else symbols[owner].qualified_name
+            result = db.execute(
+                "INSERT INTO chunks(file_id, symbol_id, start_line, end_line) VALUES (?, ?, ?, ?)",
+                (file_id, symbol_id, start, end),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts(rowid, path, name, code) VALUES (?, ?, ?, ?)",
+                (result.lastrowid, path, name, "\n".join(lines[start - 1:end])),
+            )
+
+    def search(self, query: str, limit: int, offset: int) -> list[dict]:
+        tokens = SEARCH_TOKEN.findall(query)
+        if not tokens:
+            return []
+        expression = " AND ".join(f'"{token}"*' for token in dict.fromkeys(tokens))
+        with closing(self._connect()) as db:
+            results = db.execute(
+                """SELECT c.id, f.path, c.start_line, c.end_line, f.language, s.name,
+                          substr(snippet(chunks_fts, 2, '', '', ' … ', 24), 1, 600) AS snippet
+                   FROM chunks_fts
+                   JOIN chunks c ON c.id = chunks_fts.rowid
+                   JOIN files f ON f.id = c.file_id
+                   LEFT JOIN symbols s ON s.id = c.symbol_id
+                   WHERE chunks_fts MATCH ?
+                   ORDER BY bm25(chunks_fts, 5.0, 8.0, 1.0), f.path, c.start_line, c.id
+                   LIMIT ? OFFSET ?""",
+                (expression, limit, offset),
+            )
+            return [{**row, "name": row["name"] or row["path"].rsplit("/", 1)[-1]} for row in results]
+
+    def source(self, path: str, line: int, limit: int) -> dict | None:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT source FROM files WHERE path = ?", (path,)).fetchone()
+        if row is None:
+            return None
+        lines = source_lines(row["source"])
+        if line > max(1, len(lines)):
+            raise IndexError("Line is outside the source file")
+        page = lines[line - 1:line - 1 + limit]
+        return {
+            "path": path,
+            "start_line": line,
+            "end_line": line + len(page) - 1,
+            "lines": page,
+            "total_lines": len(lines),
+        }

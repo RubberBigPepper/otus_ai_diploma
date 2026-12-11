@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Навигатор по коду</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Навигатор по коду</h1>
+    <div class="toolbar">
+      <span id="status" role="status">Загрузка…</span>
+      <button id="index-project" type="button">Индексировать проект</button>
+    </div>
+  </header>
+  <main>
+    <section class="panel" aria-labelledby="search-title">
+      <h2 id="search-title">Поиск кода</h2>
+      <form id="search-form" class="toolbar">
+        <input id="query" aria-label="Запрос поиска" required placeholder="Символ, путь или текст" maxlength="500">
+        <button>Найти</button>
+      </form>
+      <p id="search-status" class="muted" role="status"></p>
+      <ol id="results" class="results"></ol>
+    </section>
+    <section class="panel source-panel" aria-labelledby="source-title">
+      <h2 id="source-title">Исходный код</h2>
+      <p id="source-path" class="muted" role="status">Выберите результат поиска.</p>
+      <div id="source-code" class="source-code" tabindex="0" aria-label="Строки исходника"></div>
+    </section>
+  </main>
+</body>
+</html>

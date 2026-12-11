@@ -1,0 +1,11 @@
+services:
+  code-rag:
+    image: code-rag:latest
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - "${CODE_PROJECT_DIR:-./project}:/project:ro"
+      - index:/data
+volumes:
+  index:
