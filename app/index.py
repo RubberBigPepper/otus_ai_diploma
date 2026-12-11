@@ -1,3 +1,4 @@
+import ast
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
 from hashlib import sha256
@@ -306,7 +307,17 @@ class Index:
                 self._progress(processed=processed)
             db.executemany("DELETE FROM files WHERE id = ?", ((row["id"],) for row in previous.values()))
             self._progress(phase="calls")
-            graph = build_graph(dict(db.execute("SELECT path, source FROM files WHERE language = 'python'")))
+            graph_sources = {}
+            for path, source in db.execute("SELECT path, source FROM files WHERE path GLOB '*.py'"):
+                if ":" in path:
+                    continue
+                try:
+                    ast.parse(source, filename=path)
+                except (SyntaxError, RecursionError):
+                    # Keep incomplete files searchable even when a graph is unavailable for them.
+                    continue
+                graph_sources[path] = source
+            graph = build_graph(graph_sources)
             replace_graph(db, graph.nodes, graph.edges)
             db.execute("INSERT OR REPLACE INTO snapshot(id, total) VALUES (1, ?)", (len(paths),))
             languages = self._languages(db)
@@ -353,7 +364,7 @@ class Index:
         with closing(self._connect()) as db:
             results = db.execute(
                 """SELECT c.id, f.path, c.start_line, c.end_line, f.language, s.name,
-                          substr(snippet(chunks_fts, 2, '', '', ' … ', 24), 1, 600) AS snippet
+                          substr(chunks_fts.code, 1, 4600) AS snippet
                    FROM chunks_fts
                    JOIN chunks c ON c.id = chunks_fts.rowid
                    JOIN files f ON f.id = c.file_id

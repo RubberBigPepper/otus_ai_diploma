@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
   <script src="/static/graph.js" defer></script>
+  <script src="/static/ask.js" defer></script>
 </head>
 <body>
   <header>
@@ -43,6 +44,27 @@
       <p id="graph-status" class="muted"></p>
       <div id="graph-tree" aria-live="polite"></div>
     </section>
+    <section class="panel" aria-labelledby="ask-title">
+      <h2 id="ask-title">Объяснение кода</h2>
+      <form id="ask-form" class="toolbar">
+        <textarea id="question" aria-label="Вопрос о коде" rows="3" required maxlength="2000" placeholder="Что делает найденная функция?"></textarea>
+        <button>Спросить</button>
+      </form>
+      <p id="ask-status" class="muted" role="status"></p>
+      <div id="answer" aria-live="polite"></div>
+      <ol id="answer-sources"></ol>
+    </section>
+    <details class="panel settings">
+      <summary>Настройки LLM</summary>
+      <form id="model-form">
+        <label>Провайдер <select name="provider"><option value="ollama">Ollama</option></select></label>
+        <label>URL Ollama <input type="url" name="base_url" required maxlength="1000"></label>
+        <label>Модель <input name="model" required maxlength="200"></label>
+        <label>Контекст (токены) <input type="number" name="num_ctx" min="1024" max="262144" required></label>
+        <button>Сохранить</button>
+      </form>
+      <p id="model-status" class="muted" role="status"></p>
+    </details>
   </main>
 </body>
 </html>

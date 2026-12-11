@@ -29,5 +29,8 @@ input, textarea { min-width: 0; flex: 1; }
 .source-panel { grid-column: 2; grid-row: 1 / span 3; }
 .call-list { padding-left: 1.2rem; }
 .call-list li { margin: .4rem 0; overflow-wrap: anywhere; }
+#answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+.settings form { display: grid; gap: .65rem; margin-top: .75rem; }
+.settings label { display: grid; gap: .2rem; }
 @media (max-width: 850px) { main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 850px) { .source-panel { grid-column: auto; grid-row: auto; } }

@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .index import Index, valid_source_path
+from .questions import question_routes
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -84,12 +85,12 @@ def calls(
 
 
 def create_app(project_root: Path | str | None = None, data_dir: Path | str | None = None) -> FastAPI:
+    root = Path(os.environ.get("PROJECT_ROOT", "./project") if project_root is None else project_root)
+    data = Path(os.environ.get("DATA_DIR", "./data") if data_dir is None else data_dir).resolve()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        index = Index(
-            root=Path(os.environ.get("PROJECT_ROOT", "./project") if project_root is None else project_root),
-            data_dir=Path(os.environ.get("DATA_DIR", "./data") if data_dir is None else data_dir),
-        )
+        index = Index(root, data)
         app.state.index = index
         try:
             yield
@@ -99,6 +100,7 @@ def create_app(project_root: Path | str | None = None, data_dir: Path | str | No
     app = FastAPI(title="Local Source Index", lifespan=lifespan)
     app.mount("/static", OptionalStaticFiles(directory=STATIC_DIR, check_dir=False), name="static")
     app.include_router(router)
+    app.include_router(question_routes(data, lambda question: app.state.index.search(question, 12, 0)))
     return app
 
 
