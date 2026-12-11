@@ -17,14 +17,18 @@ function element(tag, text, className) {
 }
 
 let sourceRequest = 0;
-async function showSource(path, line, selectGraph = true) {
+async function showSource(path, line, selectGraph = true, revision) {
   const request = ++sourceRequest;
   const heading = byId("source-path");
   const code = byId("source-code");
+  const pages = byId("source-pages");
   heading.textContent = "Загрузка исходника…";
   code.replaceChildren();
+  pages.replaceChildren();
   try {
-    const source = await api(`/api/source?${new URLSearchParams({path, line})}`);
+    const params = new URLSearchParams({path, line});
+    if (revision) params.set("revision", revision);
+    const source = await api(`/api/source?${params}`);
     if (request !== sourceRequest) return;
     heading.textContent = `${source.path}:${line}`;
     if (selectGraph) selectGraphSource(path, line);
@@ -36,6 +40,13 @@ async function showSource(path, line, selectGraph = true) {
     });
     const selected = code.querySelector(".selected");
     if (selected) code.scrollTop = Math.max(0, selected.offsetTop - code.offsetTop - code.clientHeight / 3);
+    const previous = Math.max(1, source.start_line - 80);
+    if (source.start_line > 1) {
+      pages.append(sourceButton(path, previous, "Предыдущие строки", false, source.revision));
+    }
+    if (source.end_line < source.total_lines) {
+      pages.append(sourceButton(path, source.end_line + 1, "Следующие строки", false, source.revision));
+    }
   } catch (error) {
     if (request === sourceRequest) heading.textContent = error.message;
   }
@@ -89,12 +100,13 @@ byId("search-form").addEventListener("submit", async (event) => {
     const data = await api(`/api/search?${new URLSearchParams({q, mode})}`);
     if (request !== searchRequest) return;
     status.textContent = data.results.length ? `Результатов: ${data.results.length}` : "Совпадений нет.";
+    if (data.mode !== mode) status.textContent += " Использован полнотекстовый поиск.";
     for (const result of data.results) {
       const location = `${result.path}:${result.start_line}`;
       const label = result.name ? `${result.name} — ${location}` : location;
       const link = element("button", label, "result-link");
       link.type = "button";
-      link.addEventListener("click", () => showSource(result.path, result.start_line));
+      link.addEventListener("click", () => showSource(result.path, result.start_line, true, result.revision));
       const item = element("li");
       item.append(link, element("pre", result.snippet.split("\n").slice(0, 5).join("\n"), "preview"));
       results.append(item);

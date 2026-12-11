@@ -25,7 +25,8 @@ def available(db):
 
 
 def _embedding_inputs(rows):
-    for chunk_id, name, code in rows:
+    # Similar-length texts in each batch reduce padding during ONNX inference.
+    for chunk_id, name, code in sorted(rows, key=lambda row: len(row[2])):
         words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).replace("_", " ")
         yield chunk_id, f"{words} {name}\n{code}"
 
@@ -75,7 +76,7 @@ def retrieve(db, query, lexical, top_k):
         vector = semantic.embed_query(query)
         with closing(db.execute("SELECT chunk_id, vector FROM embeddings ORDER BY chunk_id")) as rows:
             dense = semantic.search(vector, rows, top_k=top_k)
-    except (OSError, RuntimeError, ValueError) as error:
+    except Exception as error:
         LOGGER.warning("Falling back to lexical search: %s", error)
         return None
     return [chunk_id for chunk_id, _ in semantic.rrf(lexical, (item[0] for item in dense), top_k=top_k)]

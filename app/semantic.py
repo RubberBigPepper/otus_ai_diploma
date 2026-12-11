@@ -112,7 +112,7 @@ def get_embedder() -> Embedder:
                 specific_model_path=str(model_dir),
                 local_files_only=True,
                 providers=["CPUExecutionProvider"],
-                threads=2,
+                threads=max(1, min(16, int(os.environ.get("EMBEDDING_THREADS", "4")))),
             )
         return _embedder
 

@@ -6,9 +6,10 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /opt/code-rag
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app ./app
+COPY app/__init__.py app/semantic.py ./app/
 RUN python -m app.semantic warmup
 ENV HF_HUB_OFFLINE=1
+COPY app ./app
 RUN mkdir -p /project /data
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

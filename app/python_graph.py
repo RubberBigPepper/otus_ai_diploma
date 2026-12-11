@@ -359,6 +359,8 @@ class _Project:
 
     def _expression(self, expr: ast.expr, scope: _Scope) -> _Scope | _Module | _Receiver | None:
         if isinstance(expr, ast.Name):
+            if _private(expr.id):
+                return None
             current = scope
             at = (expr.lineno, expr.col_offset)
             while current is not None:
@@ -368,6 +370,8 @@ class _Project:
                     at = None
                 current = current.outer
         if isinstance(expr, ast.Attribute):
+            if _private(expr.attr):
+                return None
             base = self._expression(expr.value, scope)
             if isinstance(base, _Module):
                 return self._module_member(base, expr.attr, set())
@@ -385,6 +389,11 @@ class _Project:
     def target(self, expression: ast.expr, scope: _Scope) -> str | None:
         value = self._expression(expression, scope)
         return value.node.id if isinstance(value, _Scope) else None
+
+
+def _private(name: str) -> bool:
+    # Private names require class-specific name mangling; leave them unresolved.
+    return name.startswith("__") and not name.endswith("__")
 
 
 def build_graph(sources: Mapping[str, str]) -> Graph:

@@ -21,6 +21,7 @@ from . import vectors
 LOGGER = logging.getLogger(__name__)
 VCS_DIRS = {".git", ".hg", ".svn"}
 SEARCH_TOKEN = re.compile(r"[^\W_]+")
+DEFINITION_QUERY = re.compile(r"(?:where\s+is\s+)?([\w.]+)(?:\s+defined)?\??", re.IGNORECASE)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshot (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -45,6 +46,8 @@ CREATE TABLE IF NOT EXISTS symbols (
 );
 CREATE INDEX IF NOT EXISTS symbols_file ON symbols(file_id);
 CREATE INDEX IF NOT EXISTS symbols_parent ON symbols(parent_id);
+CREATE INDEX IF NOT EXISTS symbols_qualified ON symbols(qualified_name);
+CREATE INDEX IF NOT EXISTS symbols_name ON symbols(name);
 CREATE TABLE IF NOT EXISTS chunks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
@@ -281,10 +284,16 @@ class Index:
             root = self.root.resolve(strict=True)
             if root == self.data_dir:
                 raise ValueError("PROJECT_ROOT and DATA_DIR must be different directories")
-            with _directory(root) as root_fd:
-                paths = _discover(root, self.data_dir, root_fd)
-                self._progress(total=len(paths))
-                languages, semantic_ready = self._refresh(root, root_fd, paths)
+            for attempt in range(2):
+                try:
+                    with _directory(root) as root_fd:
+                        paths = _discover(root, self.data_dir, root_fd)
+                        self._progress(phase="files", total=len(paths), processed=0)
+                        languages, semantic_ready = self._refresh(root, root_fd, paths)
+                    break
+                except FileNotFoundError:
+                    if attempt == 1:
+                        raise
             self._progress(state="ready", languages=languages, semantic=semantic_ready)
         except Exception as error:
             LOGGER.exception("Index refresh failed")
@@ -359,24 +368,52 @@ class Index:
                 (result.lastrowid, path, name, "\n".join(lines[start - 1:end])),
             )
 
-    def search(self, query: str, limit: int, offset: int, mode: str = "lexical") -> list[dict]:
+    def search(self, query: str, limit: int, offset: int, mode: str = "lexical") -> tuple[list[dict], str]:
         with closing(self._connect()) as db:
             db.execute("BEGIN")
+            exact = self._definition_ids(db, query)
             if mode == "hybrid" and offset < 1000:
                 pool = min(1200, max(50, limit + offset))
                 lexical = self._lexical(db, query, pool, 0)
                 ranked = vectors.retrieve(db, query, (row["id"] for row in lexical), pool)
                 if ranked is not None:
-                    return self._by_ids(db, ranked[offset:offset + limit])
-                return lexical[offset:offset + limit]
-            return self._lexical(db, query, limit, offset) if mode == "lexical" else []
+                    ranked = list(dict.fromkeys([*exact, *ranked]))
+                    rows = self._by_ids(db, ranked)
+                    distinct = {}
+                    for row in rows:
+                        key = (row["path"], row["qualified_name"] or row["id"])
+                        distinct.setdefault(key, row)
+                    return list(distinct.values())[offset:offset + limit], "hybrid"
+            if exact:
+                lexical = self._lexical(db, query, len(exact) + limit + offset, 0) if offset < 1000 else []
+                combined = list(dict.fromkeys([*exact, *(row["id"] for row in lexical)]))
+                return self._by_ids(db, combined[offset:offset + limit]), "lexical"
+            return self._lexical(db, query, limit, offset), "lexical"
+
+    @staticmethod
+    def _definition_ids(db, query):
+        match = DEFINITION_QUERY.fullmatch(query.strip())
+        if match is None:
+            return []
+        symbol = match[1].strip(".")
+        names = symbol.split(".")
+        module_path = "/".join(names[:-1]) + ".py"
+        return [row[0] for row in db.execute("""
+            SELECT (SELECT id FROM chunks WHERE symbol_id = s.id ORDER BY start_line, id LIMIT 1)
+            FROM symbols s JOIN files f ON f.id = s.file_id
+            WHERE s.qualified_name = ? OR s.name = ? OR (s.name = ? AND f.path = ?)
+            ORDER BY f.path, s.start_line, s.id LIMIT 200
+        """, (symbol, symbol, names[-1], module_path)) if row[0] is not None]
 
     @staticmethod
     def _by_ids(db, ids):
+        if not ids:
+            return []
         placeholders = ",".join("?" for _ in ids)
         rows = db.execute(f"""
             SELECT c.id, f.path, c.start_line, c.end_line, f.language,
-                coalesce(s.name, f.path) AS name, substr(chunks_fts.code, 1, 4600) AS snippet
+                coalesce(s.name, f.path) AS name, s.qualified_name, hex(f.digest) AS revision,
+                substr(chunks_fts.code, 1, 4600) AS snippet
             FROM chunks c JOIN files f ON f.id = c.file_id
             JOIN chunks_fts ON chunks_fts.rowid = c.id LEFT JOIN symbols s ON s.id = c.symbol_id
             WHERE c.id IN ({placeholders})
@@ -393,6 +430,7 @@ class Index:
             return []
         results = db.execute("""
             SELECT c.id, f.path, c.start_line, c.end_line, f.language, s.name,
+                   s.qualified_name, hex(f.digest) AS revision,
                    substr(chunks_fts.code, 1, 4600) AS snippet
             FROM chunks_fts
             JOIN chunks c ON c.id = chunks_fts.rowid
@@ -406,7 +444,7 @@ class Index:
 
     def source(self, path: str, line: int, limit: int) -> dict | None:
         with closing(self._connect()) as db:
-            row = db.execute("SELECT source FROM files WHERE path = ?", (path,)).fetchone()
+            row = db.execute("SELECT source, hex(digest) AS revision FROM files WHERE path = ?", (path,)).fetchone()
         if row is None:
             return None
         lines = source_lines(row["source"])
@@ -415,6 +453,7 @@ class Index:
         page = lines[line - 1:line - 1 + limit]
         return {
             "path": path,
+            "revision": row["revision"],
             "start_line": line,
             "end_line": line + len(page) - 1,
             "lines": page,

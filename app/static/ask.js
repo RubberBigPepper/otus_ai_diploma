@@ -33,7 +33,7 @@ function renderAnswer(container, answer, sources) {
   for (const part of answer.split(/(\[S\d+\])/g)) {
     const source = citations.get(part.slice(1, -1));
     if (source && part.startsWith("[")) {
-      container.append(sourceButton(source.path, source.start_line, part, true));
+      container.append(sourceButton(source.path, source.start_line, part, true, source.revision));
     } else {
       container.append(document.createTextNode(part));
     }
@@ -59,10 +59,11 @@ byId("ask-form").addEventListener("submit", async (event) => {
     for (const source of data.sources) {
       const item = element("li");
       const range = `${source.path}:${source.start_line}–${source.end_line}`;
-      item.append(sourceButton(source.path, source.start_line, `${source.citation} ${range}`, true));
+      item.append(sourceButton(source.path, source.start_line, `${source.citation} ${range}`, true, source.revision));
       list.append(item);
     }
-    status.textContent = data.truncated ? "Модель достигла лимита длины ответа." : "";
+    status.textContent = data.status === "unverified" ? "Модель не сослалась на найденные фрагменты." :
+      data.truncated ? "Модель достигла лимита длины ответа." : "";
   } catch (error) {
     status.textContent = error.message;
   } finally {

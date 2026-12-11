@@ -54,6 +54,10 @@ DECLARATOR_NAMES = {
     "scoped_identifier", "operator_name", "operator_cast", "destructor_name", "template_function",
     "template_method",
 }
+CPP_HEADER_NODES = {
+    "namespace_definition", "class_specifier", "template_declaration", "alias_declaration",
+    "qualified_identifier", "reference_declarator", "operator_name", "destructor_name",
+}
 CHUNK_LINES = 80
 
 
@@ -118,6 +122,16 @@ def _last_line(node: Node) -> int:
     return end_row + bool(end_column)
 
 
+def _has_cpp_construct(root: Node) -> bool:
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node.type in CPP_HEADER_NODES:
+            return True
+        pending.extend(node.named_children)
+    return False
+
+
 class SourceParser:
     def __init__(self):
         self.parsers = {
@@ -132,9 +146,9 @@ class SourceParser:
 
         encoded = source.encode("utf-8")
         root = self.parsers[language].parse(encoded).root_node
-        if language == "c" and PurePosixPath(path).suffix.lower() == ".h" and root.has_error:
+        if language == "c" and PurePosixPath(path).suffix.lower() == ".h":
             cpp_root = self.parsers["cpp"].parse(encoded).root_node
-            if not cpp_root.has_error:
+            if not cpp_root.has_error and (root.has_error or _has_cpp_construct(cpp_root)):
                 language, root = "cpp", cpp_root
 
         kinds = JAVA_KINDS if language == "java" else C_KINDS

@@ -48,15 +48,17 @@ def search(
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     mode: Literal["lexical", "hybrid"] = "lexical",
 ):
-    return {"results": request.app.state.index.search(q, limit, offset, mode)}
+    results, actual_mode = request.app.state.index.search(q, limit, offset, mode)
+    return {"results": results, "mode": actual_mode}
 
 
 @router.get("/api/source")
 def source(
     request: Request,
     path: Annotated[str, Query(min_length=1)],
-    line: Annotated[int, Query(ge=1)] = 1,
+    line: Annotated[int, Query(ge=1, le=2**31 - 1)] = 1,
     limit: Annotated[int, Query(ge=1, le=500)] = 80,
+    revision: Annotated[str | None, Query(pattern=r"^[A-F0-9]{64}$")] = None,
 ):
     if not valid_source_path(path):
         raise HTTPException(400, "Expected a relative project path using '/' separators")
@@ -66,6 +68,8 @@ def source(
         raise HTTPException(416, str(error)) from error
     if page is None:
         raise HTTPException(404, "File not found in the index")
+    if revision is not None and revision != page["revision"]:
+        raise HTTPException(409, "Файл изменился после поиска. Повторите запрос.")
     return page
 
 
@@ -101,7 +105,7 @@ def create_app(project_root: Path | str | None = None, data_dir: Path | str | No
     app = FastAPI(title="Local Source Index", lifespan=lifespan)
     app.mount("/static", OptionalStaticFiles(directory=STATIC_DIR, check_dir=False), name="static")
     app.include_router(router)
-    app.include_router(question_routes(data, lambda question: app.state.index.search(question, 12, 0, "hybrid")))
+    app.include_router(question_routes(data, lambda question: app.state.index.search(question, 12, 0, "hybrid")[0]))
     return app
 
 

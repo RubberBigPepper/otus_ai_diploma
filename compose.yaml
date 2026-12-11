@@ -1,6 +1,6 @@
 services:
   code-rag:
-    image: code-rag:latest
+    image: localhost/code-rag:latest
     build: .
     ports:
       - "127.0.0.1:8000:8000"

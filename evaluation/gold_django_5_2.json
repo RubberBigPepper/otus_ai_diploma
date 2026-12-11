@@ -1,0 +1,107 @@
+{
+  "repository": "https://github.com/django/django",
+  "tag": "5.2",
+  "commit": "9e7cc2b628fe8fd3895986af9b7fc9525034c1b0",
+  "questions": [
+    {
+      "id": "ru-01", "subset": "semantic_ru",
+      "query": "Где ORM при первом вычислении выборки материализует её в список и сохраняет результат для повторного использования?",
+      "expected": [{"path_prefix": "django/db/models/query.py", "symbol": "QuerySet._fetch_all", "lines": [1933, 1937]}]
+    },
+    {
+      "id": "ru-02", "subset": "semantic_ru",
+      "query": "Где при выходе из вложенного блока транзакции решается, откатиться ли до точки сохранения или освободить её?",
+      "expected": [{"path_prefix": "django/db/transaction.py", "symbol": "Atomic.__exit__", "lines": [224, 313]}]
+    },
+    {
+      "id": "ru-03", "subset": "semantic_ru",
+      "query": "Где при сопоставлении вложенного маршрута объединяются именованные параметры родительского и дочернего шаблонов адреса?",
+      "expected": [{"path_prefix": "django/urls/resolvers.py", "symbol": "URLResolver.resolve", "lines": [660, 706]}]
+    },
+    {
+      "id": "ru-04", "subset": "semantic_ru",
+      "query": "Где поле формы собирает ошибки нескольких проверок значения в одну, подменяя сообщения по кодам ошибок?",
+      "expected": [{"path_prefix": "django/forms/fields.py", "symbol": "Field.run_validators", "lines": [189, 201]}]
+    },
+    {
+      "id": "ru-05", "subset": "semantic_ru",
+      "query": "Где форма с переданными данными запускает сначала проверку отдельных полей, затем всей формы, а потом финальный этап очистки?",
+      "expected": [{"path_prefix": "django/forms/forms.py", "symbol": "BaseForm.full_clean", "lines": [324, 339]}]
+    },
+    {
+      "id": "ru-06", "subset": "semantic_ru",
+      "query": "Где одна операция сохранения строки модели рассылает уведомления до и после записи и при обычном сохранении записывает родительские модели?",
+      "expected": [{"path_prefix": "django/db/models/base.py", "symbol": "Model.save_base", "lines": [962, 1030]}]
+    },
+    {
+      "id": "ru-07", "subset": "semantic_ru",
+      "query": "Где перед выводом шаблона создаётся отдельное состояние контекста и шаблон временно привязывается к контексту, если тот ещё не привязан?",
+      "expected": [{"path_prefix": "django/template/base.py", "symbol": "Template.render", "lines": [165, 173]}]
+    },
+    {
+      "id": "ru-08", "subset": "semantic_ru",
+      "query": "Где при разбиении списка на страницы нечисловой номер заменяется первой страницей, а номер вне диапазона — последней?",
+      "expected": [{"path_prefix": "django/core/paginator.py", "symbol": "Paginator.get_page", "lines": [74, 85]}]
+    },
+    {
+      "id": "ru-09", "subset": "semantic_ru",
+      "query": "Где при рассылке события исключение обработчика возвращается как его результат, позволяя продолжить вызов остальных обработчиков?",
+      "expected": [{"path_prefix": "django/dispatch/dispatcher.py", "symbol": "Signal.send_robust", "lines": [271, 332]}]
+    },
+    {
+      "id": "ru-10", "subset": "semantic_ru",
+      "query": "Где из целевых и уже применённых изменений схемы базы составляется список операций с указанием, какие из них нужно выполнить в обратном направлении?",
+      "expected": [{"path_prefix": "django/db/migrations/executor.py", "symbol": "MigrationExecutor.migration_plan", "lines": [22, 71]}]
+    },
+    {
+      "id": "en-01", "subset": "exact_en",
+      "query": "Where is QuerySet.bulk_create defined?",
+      "expected": [{"path_prefix": "django/db/models/query.py", "symbol": "QuerySet.bulk_create", "lines": [745, 843]}]
+    },
+    {
+      "id": "en-02", "subset": "exact_en",
+      "query": "Where is django.urls.base.reverse defined?",
+      "expected": [{"path_prefix": "django/urls/base.py", "symbol": "reverse", "lines": [28, 108]}]
+    },
+    {
+      "id": "en-03", "subset": "exact_en",
+      "query": "Where is ModelFormMetaclass defined?",
+      "expected": [{"path_prefix": "django/forms/models.py", "symbol": "ModelFormMetaclass", "lines": [272, 342]}]
+    },
+    {
+      "id": "en-04", "subset": "exact_en",
+      "query": "Where is SimpleLazyObject defined?",
+      "expected": [{"path_prefix": "django/utils/functional.py", "symbol": "SimpleLazyObject", "lines": [383, 437]}]
+    },
+    {
+      "id": "en-05", "subset": "exact_en",
+      "query": "Where is Apps.populate defined?",
+      "expected": [{"path_prefix": "django/apps/registry.py", "symbol": "Apps.populate", "lines": [61, 127]}]
+    },
+    {
+      "id": "en-06", "subset": "exact_en",
+      "query": "Where is BaseCommand.run_from_argv defined?",
+      "expected": [{"path_prefix": "django/core/management/base.py", "symbol": "BaseCommand.run_from_argv", "lines": [399, 433]}]
+    },
+    {
+      "id": "en-07", "subset": "exact_en",
+      "query": "Where is FileSystemStorage._save defined?",
+      "expected": [{"path_prefix": "django/core/files/storage/filesystem.py", "symbol": "FileSystemStorage._save", "lines": [83, 168]}]
+    },
+    {
+      "id": "en-08", "subset": "exact_en",
+      "query": "Where is SQLCompiler.as_sql defined?",
+      "expected": [{"path_prefix": "django/db/models/sql/compiler.py", "symbol": "SQLCompiler.as_sql", "lines": [754, 979]}]
+    },
+    {
+      "id": "en-09", "subset": "exact_en",
+      "query": "Where is Engine.find_template defined?",
+      "expected": [{"path_prefix": "django/template/engine.py", "symbol": "Engine.find_template", "lines": [155, 163]}]
+    },
+    {
+      "id": "en-10", "subset": "exact_en",
+      "query": "Where is HttpRequest.get_host defined?",
+      "expected": [{"path_prefix": "django/http/request.py", "symbol": "HttpRequest.get_host", "lines": [166, 186]}]
+    }
+  ]
+}

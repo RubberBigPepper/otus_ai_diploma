@@ -35,6 +35,7 @@
       <h2 id="source-title">Исходный код</h2>
       <p id="source-path" class="muted" role="status">Выберите результат поиска.</p>
       <div id="source-code" class="source-code" tabindex="0" aria-label="Строки исходника"></div>
+      <div id="source-pages" class="toolbar"></div>
     </section>
     <section id="graph-panel" class="panel" aria-labelledby="graph-title" hidden>
       <h2 id="graph-title">Вызовы Python</h2>
@@ -64,7 +65,7 @@
         <label>Провайдер <select name="provider"><option value="ollama">Ollama</option></select></label>
         <label>URL Ollama <input type="url" name="base_url" required maxlength="1000"></label>
         <label>Модель <input name="model" required maxlength="200"></label>
-        <label>Контекст (токены) <input type="number" name="num_ctx" min="1024" max="262144" required></label>
+        <label>Контекст (токены) <input type="number" name="num_ctx" min="2048" max="262144" required></label>
         <button>Сохранить</button>
       </form>
       <p id="model-status" class="muted" role="status"></p>

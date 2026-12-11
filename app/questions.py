@@ -13,7 +13,7 @@ class SettingsInput(BaseModel):
     provider: str = "ollama"
     base_url: str = Field(min_length=1, max_length=1000)
     model: str = Field(min_length=1, max_length=200)
-    num_ctx: int = Field(ge=1024, le=262144)
+    num_ctx: int = Field(ge=2048, le=262144)
 
 
 class QuestionInput(BaseModel):

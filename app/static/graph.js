@@ -10,10 +10,10 @@ function selectGraphSource(path, line) {
   byId("graph-status").textContent = graphSource ? `Точка входа: ${path}:${line}` : "";
 }
 
-function sourceButton(path, line, text, selectGraph = false) {
+function sourceButton(path, line, text, selectGraph = false, revision) {
   const button = element("button", text ?? `${path}:${line}`, "source-link");
   button.type = "button";
-  button.addEventListener("click", () => showSource(path, line, selectGraph));
+  button.addEventListener("click", () => showSource(path, line, selectGraph, revision));
   return button;
 }
 
