@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-    PROJECT_ROOT=/project DATA_DIR=/data \
+    PROJECT_ROOT=/project PROJECT_ROOT_LOCKED=1 DATA_DIR=/data \
     FASTEMBED_CACHE_PATH=/opt/embeddings
 WORKDIR /opt/code-rag
 COPY requirements.txt .

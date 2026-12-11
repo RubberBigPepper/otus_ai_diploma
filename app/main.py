@@ -1,12 +1,16 @@
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
+import subprocess
+import sys
+from threading import Lock
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from .index import Index, valid_source_path
 from .questions import question_routes
@@ -14,6 +18,32 @@ from .questions import question_routes
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 router = APIRouter()
+folder_picker_lock = Lock()
+
+
+class ProjectSelection(BaseModel):
+    path: str = Field(min_length=1, max_length=4096, pattern=r"\S")
+
+
+def open_folder_picker(initial: Path) -> str | None:
+    # Tk runs in a separate main thread/process; the dialog belongs to the local desktop.
+    script = """
+import sys
+import tkinter as tk
+from tkinter import filedialog
+
+window = tk.Tk()
+window.withdraw()
+window.attributes('-topmost', True)
+try:
+    print(filedialog.askdirectory(parent=window, initialdir=sys.argv[1],
+                                  title='Выберите папку проекта', mustexist=True))
+finally:
+    window.destroy()
+"""
+    result = subprocess.run([sys.executable, "-X", "utf8", "-c", script, str(initial)],
+                            capture_output=True, encoding="utf-8", check=True)
+    return result.stdout.rstrip("\r\n") or None
 
 
 class OptionalStaticFiles(StaticFiles):
@@ -32,12 +62,59 @@ def home():
 
 @router.get("/api/status")
 def status(request: Request):
-    return request.app.state.index.status()
+    index = request.app.state.index
+    return {**index.status(), "mounted_project": index.project_boundary is not None}
 
 
 @router.post("/api/index", status_code=202)
-def start_index(request: Request):
-    return request.app.state.index.start()
+def start_index(request: Request, selection: ProjectSelection | None = None):
+    try:
+        return request.app.state.index.start(selection.path if selection else None)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@router.post("/api/project/pick")
+def pick_project(request: Request, selection: ProjectSelection):
+    index = request.app.state.index
+    if index.project_boundary is not None:
+        raise HTTPException(409, "Выберите папку из подключённого каталога.")
+    try:
+        initial = index.project_directory(selection.path)
+    except ValueError:
+        initial = Path(index.status()["project_path"])
+        if not initial.is_dir():
+            initial = Path.home()
+    if not folder_picker_lock.acquire(blocking=False):
+        raise HTTPException(409, "Диалог выбора папки уже открыт.")
+    try:
+        return {"path": open_folder_picker(initial)}
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise HTTPException(503, "Системное окно недоступно. Укажите путь вручную.") from error
+    finally:
+        folder_picker_lock.release()
+
+
+@router.get("/api/project/folders")
+def project_folders(request: Request, path: Annotated[str | None, Query(max_length=4096)] = None):
+    index = request.app.state.index
+    boundary = index.project_boundary
+    if boundary is None:
+        raise HTTPException(404, "Просмотр подключённой папки недоступен.")
+    try:
+        folder = index.project_directory(path) if path else boundary
+        children = [
+            {"name": child.name, "path": str(child)} for child in sorted(folder.iterdir())
+            if child.is_dir() and not child.is_symlink() and not child.name.startswith(".")
+        ]
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    except OSError as error:
+        raise HTTPException(400, "Не удалось открыть папку.") from error
+    return {"path": str(folder), "parent": str(folder.parent) if folder != boundary else None,
+            "children": children}
 
 
 @router.get("/api/search")
@@ -95,7 +172,7 @@ def create_app(project_root: Path | str | None = None, data_dir: Path | str | No
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        index = Index(root, data)
+        index = Index(root, data, restrict_root=os.environ.get("PROJECT_ROOT_LOCKED") == "1")
         app.state.index = index
         try:
             yield

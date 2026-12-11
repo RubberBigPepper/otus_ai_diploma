@@ -9,6 +9,13 @@
 body { margin: 0 auto; padding: 1.25rem; max-width: 100rem; }
 header, .toolbar { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
 header { justify-content: space-between; margin-bottom: 1rem; }
+#project-form { flex: 1 1 100%; }
+#project-form label { display: block; margin-bottom: .3rem; }
+#project-form #status { display: block; margin-top: .3rem; }
+#index-project.path-changed:not(:disabled) { background: #edb443; color: #241900; border-color: #9a6700; font-weight: 600; }
+#project-hint { color: var(--muted); }
+#project-dialog { width: min(95vw, 34rem); }
+#folder-list { max-height: 40vh; overflow: auto; margin-bottom: 1rem; }
 h1, h2 { margin: 0 0 .65rem; }
 h2 { font-size: 1.2rem; }
 main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem; align-items: start; }

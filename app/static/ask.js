@@ -40,11 +40,19 @@ function renderAnswer(container, answer, sources) {
   }
 }
 
+let answerRequest = 0;
+document.addEventListener("project-index-changed", () => {
+  answerRequest++;
+  for (const id of ["answer", "answer-sources", "ask-status"]) byId(id).replaceChildren();
+  byId("ask-form").querySelector("button").disabled = false;
+});
+
 byId("ask-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const question = byId("question").value.trim();
   if (!question) return;
+  const request = ++answerRequest;
   const status = byId("ask-status");
   const answer = byId("answer");
   const list = byId("answer-sources");
@@ -55,6 +63,7 @@ byId("ask-form").addEventListener("submit", async (event) => {
   list.replaceChildren();
   try {
     const data = await api("/api/ask", jsonRequest("POST", {question}));
+    if (request !== answerRequest) return;
     renderAnswer(answer, data.answer, data.sources);
     for (const source of data.sources) {
       const item = element("li");
@@ -65,9 +74,9 @@ byId("ask-form").addEventListener("submit", async (event) => {
     status.textContent = data.status === "unverified" ? "Модель не сослалась на найденные фрагменты." :
       data.truncated ? "Модель достигла лимита длины ответа." : "";
   } catch (error) {
-    status.textContent = error.message;
+    if (request === answerRequest) status.textContent = error.message;
   } finally {
-    button.disabled = false;
+    if (request === answerRequest) button.disabled = false;
   }
 });
 

@@ -53,11 +53,39 @@ async function showSource(path, line, selectGraph = true, revision) {
 }
 
 let statusTimer;
+let projectStatus;
+let submittingProject = false;
+let pickingProject = false;
+const projectPath = byId("project-path");
+
+function updateProjectControls() {
+  const busy = !projectStatus || submittingProject || projectStatus.state === "indexing";
+  const path = projectPath.value.trim();
+  const changed = Boolean(path && projectStatus && path !== projectStatus.indexed_path);
+  projectPath.disabled = busy;
+  byId("pick-project").disabled = busy || pickingProject;
+  const button = byId("index-project");
+  button.disabled = busy || pickingProject || !path;
+  button.classList.toggle("path-changed", changed && !busy);
+  byId("project-hint").hidden = !changed || busy;
+}
+
+function resetProjectResults() {
+  searchRequest++;
+  sourceRequest++;
+  for (const id of ["results", "search-status", "source-code", "source-pages"]) byId(id).replaceChildren();
+  byId("source-path").textContent = "Выберите результат поиска.";
+  selectGraphSource("", 1);
+  document.dispatchEvent(new Event("project-index-changed"));
+}
+
 async function refreshStatus() {
   clearTimeout(statusTimer);
-  const button = byId("index-project");
   try {
     const status = await api("/api/status");
+    if (!projectStatus || projectStatus.state === "indexing") projectPath.value = status.project_path;
+    if (projectStatus && status.indexed_path !== projectStatus.indexed_path) resetProjectResults();
+    projectStatus = status;
     const labels = {
       idle: "Проект не проиндексирован",
       ready: `Индекс готов: ${status.processed ?? status.total ?? 0} файлов · ${status.semantic ? "гибридный поиск" : "полнотекстовый поиск"}`,
@@ -66,22 +94,90 @@ async function refreshStatus() {
       error: `Ошибка индексации: ${status.error ?? "подробности в журнале"}`,
     };
     byId("status").textContent = labels[status.state] ?? "Неизвестное состояние индекса";
-    button.disabled = status.state === "indexing";
-    if (button.disabled) statusTimer = setTimeout(refreshStatus, 750);
+    if (status.state === "indexing") statusTimer = setTimeout(refreshStatus, 750);
   } catch (error) {
-    button.disabled = false;
     byId("status").textContent = error.message;
+    if (!projectStatus || projectStatus.state === "indexing") statusTimer = setTimeout(refreshStatus, 2000);
   }
+  updateProjectControls();
 }
 
-byId("index-project").addEventListener("click", async () => {
-  byId("index-project").disabled = true;
+projectPath.addEventListener("input", updateProjectControls);
+
+byId("project-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (byId("index-project").disabled) return;
+  submittingProject = true;
+  updateProjectControls();
   try {
-    await api("/api/index", {method: "POST"});
+    const status = await api("/api/index", jsonRequest("POST", {path: projectPath.value.trim()}));
+    projectPath.value = status.project_path;
     await refreshStatus();
   } catch (error) {
     byId("status").textContent = error.message;
-    byId("index-project").disabled = false;
+  } finally {
+    submittingProject = false;
+    updateProjectControls();
+  }
+});
+
+const folderDialog = byId("project-dialog");
+let currentFolder;
+let folderRequest = 0;
+
+async function showFolders(path) {
+  const request = ++folderRequest;
+  const list = byId("folder-list");
+  const label = byId("folder-location");
+  const choose = byId("choose-current-folder");
+  choose.disabled = true;
+  list.replaceChildren();
+  label.textContent = "Загрузка…";
+  try {
+    const params = new URLSearchParams(path ? {path} : {});
+    const folder = await api(`/api/project/folders?${params}`);
+    if (request !== folderRequest || !folderDialog.open) return;
+    currentFolder = folder.path;
+    label.textContent = folder.path;
+    const entries = folder.parent ? [{name: "↑ На уровень выше", path: folder.parent}, ...folder.children] : folder.children;
+    for (const entry of entries) {
+      const item = element("li");
+      const button = element("button", entry.name, "source-link");
+      button.addEventListener("click", () => showFolders(entry.path));
+      item.append(button);
+      list.append(item);
+    }
+    choose.disabled = false;
+  } catch (error) {
+    if (request !== folderRequest || !folderDialog.open) return;
+    if (path) await showFolders();
+    else label.textContent = error.message;
+  }
+}
+
+folderDialog.addEventListener("close", () => {
+  folderRequest++;
+  if (folderDialog.returnValue === "choose") projectPath.value = currentFolder;
+  updateProjectControls();
+});
+
+byId("pick-project").addEventListener("click", async () => {
+  if (projectStatus.mounted_project) {
+    folderDialog.returnValue = "";
+    folderDialog.showModal();
+    await showFolders(projectPath.value.trim());
+    return;
+  }
+  pickingProject = true;
+  updateProjectControls();
+  try {
+    const selection = await api("/api/project/pick", jsonRequest("POST", {path: projectPath.value.trim() || "."}));
+    if (selection.path) projectPath.value = selection.path;
+  } catch (error) {
+    byId("status").textContent = error.message;
+  } finally {
+    pickingProject = false;
+    updateProjectControls();
   }
 });
 

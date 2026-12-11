@@ -2,11 +2,13 @@ import time
 
 from fastapi.testclient import TestClient
 
+from app import main
 from app.main import create_app
 
 
-def run_index(client):
-    assert client.post("/api/index").status_code == 202
+def run_index(client, path=None):
+    response = client.post("/api/index", json={"path": str(path)}) if path else client.post("/api/index")
+    assert response.status_code == 202, response.text
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         status = client.get("/api/status").json()
@@ -56,3 +58,41 @@ def test_search_source_and_reindex(tmp_path):
 
     with TestClient(create_app(root, data)) as client:
         assert client.get("/api/status").json()["state"] == "ready"
+
+
+def test_switch_project_from_picker_and_remember_it(tmp_path, monkeypatch):
+    first, second, data = (tmp_path / name for name in ("first", "второй проект", "data"))
+    first.mkdir()
+    second.mkdir()
+    (first / "example.py").write_text("def old_symbol(): pass\n", encoding="utf-8")
+    (second / "example.py").write_text("def new_symbol(): pass\n", encoding="utf-8")
+    monkeypatch.setattr(main, "open_folder_picker", lambda initial: str(second))
+    monkeypatch.setenv("SEMANTIC_ENABLED", "0")
+    with TestClient(create_app(first, data)) as client:
+        assert run_index(client)["indexed_path"] == str(first)
+        picked = client.post("/api/project/pick", json={"path": str(first)}).json()["path"]
+        assert picked == str(second)
+        assert client.get("/api/status").json()["indexed_path"] == str(first)
+        assert client.post("/api/index", json={"path": str(tmp_path / "missing")}).status_code == 400
+        assert run_index(client, picked)["indexed_path"] == str(second)
+        assert client.get("/api/search", params={"q": "old_symbol"}).json()["results"] == []
+        assert client.get("/api/search", params={"q": "new_symbol"}).json()["results"]
+
+    with TestClient(create_app(first, data)) as client:
+        assert client.get("/api/status").json()["project_path"] == str(second)
+
+
+def test_mounted_project_picker_stays_in_mount(tmp_path, monkeypatch):
+    root = tmp_path / "mount"
+    child = root / "nested"
+    child.mkdir(parents=True)
+    monkeypatch.setenv("PROJECT_ROOT_LOCKED", "1")
+    monkeypatch.setenv("SEMANTIC_ENABLED", "0")
+    with TestClient(create_app(root, tmp_path / "data")) as client:
+        assert client.get("/api/status").json()["mounted_project"]
+        folders = client.get("/api/project/folders").json()
+        assert folders["parent"] is None
+        assert folders["children"] == [{"name": "nested", "path": str(child)}]
+        assert client.get("/api/project/folders", params={"path": str(tmp_path)}).status_code == 400
+        assert client.post("/api/index", json={"path": str(tmp_path)}).status_code == 400
+        assert run_index(client, child)["indexed_path"] == str(child)

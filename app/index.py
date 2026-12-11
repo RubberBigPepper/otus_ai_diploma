@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS snapshot (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     total INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS snapshot_project (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    root TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY,
     path TEXT NOT NULL UNIQUE,
@@ -228,8 +232,9 @@ def _decode(raw: bytes, language: str) -> str | None:
 
 
 class Index:
-    def __init__(self, root: Path, data_dir: Path):
-        self.root = root.absolute()
+    def __init__(self, root: Path, data_dir: Path, *, restrict_root: bool = False):
+        self.root = root.resolve()
+        self.project_boundary = self.root if restrict_root else None
         self.data_dir = data_dir.resolve()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.database = self.data_dir / "index.sqlite3"
@@ -239,9 +244,16 @@ class Index:
             create_call_schema(db)
             db.executescript(vectors.SCHEMA)
             snapshot = db.execute("SELECT total FROM snapshot WHERE id = 1").fetchone()
+            project = db.execute("SELECT root FROM snapshot_project WHERE id = 1").fetchone()
+            if snapshot is not None and project is not None:
+                indexed_root = Path(project["root"])
+                if self.project_boundary is None or indexed_root.is_relative_to(self.project_boundary):
+                    self.root = indexed_root
             total = snapshot["total"] if snapshot is not None else 0
             self._status = {
                 "state": "ready" if snapshot is not None else "idle",
+                "project_path": str(self.root),
+                "indexed_path": str(self.root) if snapshot is not None else None,
                 "processed": total,
                 "total": total,
                 "languages": self._languages(db),
@@ -267,23 +279,40 @@ class Index:
         with self._lock:
             return self._status.copy()
 
-    def start(self) -> dict:
+    def project_directory(self, path: str) -> Path:
+        try:
+            root = Path(path).expanduser().resolve(strict=True)
+            if not root.is_dir():
+                raise ValueError
+        except (OSError, RuntimeError, ValueError) as error:
+            raise ValueError("Укажите существующую папку проекта.") from error
+        if self.project_boundary is not None and not root.is_relative_to(self.project_boundary):
+            raise ValueError(f"Выберите папку внутри {self.project_boundary}.")
+        if root == self.data_dir:
+            raise ValueError("Папка проекта и папка индекса должны различаться.")
+        return root
+
+    def start(self, project_path: str | None = None) -> dict:
+        selected = self.project_directory(project_path) if project_path is not None else None
         with self._lock:
             if self._status["state"] != "indexing":
+                if selected is not None:
+                    self.root = selected
                 self._status.pop("error", None)
-                self._status.update(state="indexing", phase="files", processed=0, total=0)
-                self._executor.submit(self._run)
+                self._status.update(state="indexing", phase="files", processed=0, total=0,
+                                    project_path=str(self.root))
+                self._executor.submit(self._run, self.root)
+            elif selected is not None and selected != self.root:
+                raise RuntimeError("Дождитесь завершения текущей индексации.")
             return self._status.copy()
 
     def _progress(self, **updates):
         with self._lock:
             self._status.update(updates)
 
-    def _run(self):
+    def _run(self, root: Path):
         try:
-            root = self.root.resolve(strict=True)
-            if root == self.data_dir:
-                raise ValueError("PROJECT_ROOT and DATA_DIR must be different directories")
+            root = self.project_directory(str(root))
             for attempt in range(2):
                 try:
                     with _directory(root) as root_fd:
@@ -294,7 +323,7 @@ class Index:
                 except FileNotFoundError:
                     if attempt == 1:
                         raise
-            self._progress(state="ready", languages=languages, semantic=semantic_ready)
+            self._progress(state="ready", languages=languages, semantic=semantic_ready, indexed_path=str(root))
         except Exception as error:
             LOGGER.exception("Index refresh failed")
             self._progress(state="error", error=str(error))
@@ -333,6 +362,7 @@ class Index:
             replace_graph(db, graph.nodes, graph.edges)
             semantic_ready = vectors.refresh(db, self._progress)
             db.execute("INSERT OR REPLACE INTO snapshot(id, total) VALUES (1, ?)", (len(paths),))
+            db.execute("INSERT OR REPLACE INTO snapshot_project(id, root) VALUES (1, ?)", (str(root),))
             languages = self._languages(db)
             db.commit()
             return languages, semantic_ready

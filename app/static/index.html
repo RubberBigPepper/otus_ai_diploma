@@ -12,11 +12,26 @@
 <body>
   <header>
     <h1>Навигатор по коду</h1>
-    <div class="toolbar">
+    <form id="project-form" aria-label="Папка проекта">
+      <label for="project-path">Папка проекта</label>
+      <div class="toolbar">
+        <input id="project-path" required maxlength="4096" placeholder="Путь к исходникам" aria-describedby="project-hint status" disabled>
+        <button id="pick-project" type="button" disabled>Выбрать папку…</button>
+        <button id="index-project" disabled>Индексировать проект</button>
+      </div>
+      <span id="project-hint" role="status" hidden>Путь изменён. Нажмите «Индексировать проект».</span>
       <span id="status" role="status">Загрузка…</span>
-      <button id="index-project" type="button">Индексировать проект</button>
-    </div>
+    </form>
   </header>
+  <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+    <h2 id="project-dialog-title">Выбрать папку проекта</h2>
+    <p id="folder-location" class="muted"></p>
+    <ul id="folder-list" class="results"></ul>
+    <form method="dialog" class="toolbar">
+      <button id="choose-current-folder" value="choose">Выбрать эту папку</button>
+      <button value="cancel">Отмена</button>
+    </form>
+  </dialog>
   <main>
     <section class="panel" aria-labelledby="search-title">
       <h2 id="search-title">Поиск кода</h2>
