@@ -46,8 +46,9 @@ def search(
     q: Annotated[str, Query(max_length=512)] = "",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    mode: Literal["lexical", "hybrid"] = "lexical",
 ):
-    return {"results": request.app.state.index.search(q, limit, offset)}
+    return {"results": request.app.state.index.search(q, limit, offset, mode)}
 
 
 @router.get("/api/source")
@@ -100,7 +101,7 @@ def create_app(project_root: Path | str | None = None, data_dir: Path | str | No
     app = FastAPI(title="Local Source Index", lifespan=lifespan)
     app.mount("/static", OptionalStaticFiles(directory=STATIC_DIR, check_dir=False), name="static")
     app.include_router(router)
-    app.include_router(question_routes(data, lambda question: app.state.index.search(question, 12, 0)))
+    app.include_router(question_routes(data, lambda question: app.state.index.search(question, 12, 0, "hybrid")))
     return app
 
 

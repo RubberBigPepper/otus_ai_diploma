@@ -22,6 +22,10 @@
       <h2 id="search-title">Поиск кода</h2>
       <form id="search-form" class="toolbar">
         <input id="query" aria-label="Запрос поиска" required placeholder="Символ, путь или текст" maxlength="500">
+        <select id="search-mode" aria-label="Режим поиска">
+          <option value="hybrid">Гибридный</option>
+          <option value="lexical">Полнотекстовый</option>
+        </select>
         <button>Найти</button>
       </form>
       <p id="search-status" class="muted" role="status"></p>

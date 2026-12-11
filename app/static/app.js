@@ -49,8 +49,9 @@ async function refreshStatus() {
     const status = await api("/api/status");
     const labels = {
       idle: "Проект не проиндексирован",
-      ready: `Индекс готов: ${status.processed ?? status.total ?? 0} файлов`,
-      indexing: `Индексация: ${status.processed ?? 0} / ${status.total ?? "…"}`,
+      ready: `Индекс готов: ${status.processed ?? status.total ?? 0} файлов · ${status.semantic ? "гибридный поиск" : "полнотекстовый поиск"}`,
+      indexing: status.phase === "embeddings" ? `Эмбеддинги: ${status.vectors_processed} / ${status.vectors_total}` :
+        status.phase === "calls" ? "Построение графа вызовов…" : `Индексация: ${status.processed ?? 0} / ${status.total ?? "…"}`,
       error: `Ошибка индексации: ${status.error ?? "подробности в журнале"}`,
     };
     byId("status").textContent = labels[status.state] ?? "Неизвестное состояние индекса";
@@ -84,7 +85,8 @@ byId("search-form").addEventListener("submit", async (event) => {
   status.textContent = "Поиск…";
   results.replaceChildren();
   try {
-    const data = await api(`/api/search?${new URLSearchParams({q})}`);
+    const mode = byId("search-mode").value;
+    const data = await api(`/api/search?${new URLSearchParams({q, mode})}`);
     if (request !== searchRequest) return;
     status.textContent = data.results.length ? `Результатов: ${data.results.length}` : "Совпадений нет.";
     for (const result of data.results) {

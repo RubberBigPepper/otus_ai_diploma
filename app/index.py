@@ -15,6 +15,7 @@ from tokenize import detect_encoding
 from .calls import create_schema as create_call_schema, get_branch, replace_graph
 from .parsing import SourceParser, chunk_ranges, language_for, source_lines
 from .python_graph import build_graph
+from . import vectors
 
 
 LOGGER = logging.getLogger(__name__)
@@ -233,6 +234,7 @@ class Index:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
             create_call_schema(db)
+            db.executescript(vectors.SCHEMA)
             snapshot = db.execute("SELECT total FROM snapshot WHERE id = 1").fetchone()
             total = snapshot["total"] if snapshot is not None else 0
             self._status = {
@@ -240,6 +242,7 @@ class Index:
                 "processed": total,
                 "total": total,
                 "languages": self._languages(db),
+                "semantic": vectors.available(db) and os.environ.get("SEMANTIC_ENABLED", "1") != "0",
             }
         self._lock = Lock()
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="source-index")
@@ -265,7 +268,7 @@ class Index:
         with self._lock:
             if self._status["state"] != "indexing":
                 self._status.pop("error", None)
-                self._status.update(state="indexing", processed=0, total=0)
+                self._status.update(state="indexing", phase="files", processed=0, total=0)
                 self._executor.submit(self._run)
             return self._status.copy()
 
@@ -281,13 +284,13 @@ class Index:
             with _directory(root) as root_fd:
                 paths = _discover(root, self.data_dir, root_fd)
                 self._progress(total=len(paths))
-                languages = self._refresh(root, root_fd, paths)
-            self._progress(state="ready", languages=languages)
+                languages, semantic_ready = self._refresh(root, root_fd, paths)
+            self._progress(state="ready", languages=languages, semantic=semantic_ready)
         except Exception as error:
             LOGGER.exception("Index refresh failed")
             self._progress(state="error", error=str(error))
 
-    def _refresh(self, root: Path, root_fd: int | None, paths: list[str]) -> list[str]:
+    def _refresh(self, root: Path, root_fd: int | None, paths: list[str]) -> tuple[list[str], bool]:
         parser = SourceParser()
         with closing(self._connect()) as db:
             # WAL readers keep seeing the previous committed files, symbols and FTS rows.
@@ -319,10 +322,11 @@ class Index:
                 graph_sources[path] = source
             graph = build_graph(graph_sources)
             replace_graph(db, graph.nodes, graph.edges)
+            semantic_ready = vectors.refresh(db, self._progress)
             db.execute("INSERT OR REPLACE INTO snapshot(id, total) VALUES (1, ?)", (len(paths),))
             languages = self._languages(db)
             db.commit()
-            return languages
+            return languages, semantic_ready
 
     @staticmethod
     def _insert_file(db, parser, path, language, digest, source):
@@ -355,26 +359,50 @@ class Index:
                 (result.lastrowid, path, name, "\n".join(lines[start - 1:end])),
             )
 
-    def search(self, query: str, limit: int, offset: int) -> list[dict]:
+    def search(self, query: str, limit: int, offset: int, mode: str = "lexical") -> list[dict]:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            if mode == "hybrid" and offset < 1000:
+                pool = min(1200, max(50, limit + offset))
+                lexical = self._lexical(db, query, pool, 0)
+                ranked = vectors.retrieve(db, query, (row["id"] for row in lexical), pool)
+                if ranked is not None:
+                    return self._by_ids(db, ranked[offset:offset + limit])
+                return lexical[offset:offset + limit]
+            return self._lexical(db, query, limit, offset) if mode == "lexical" else []
+
+    @staticmethod
+    def _by_ids(db, ids):
+        placeholders = ",".join("?" for _ in ids)
+        rows = db.execute(f"""
+            SELECT c.id, f.path, c.start_line, c.end_line, f.language,
+                coalesce(s.name, f.path) AS name, substr(chunks_fts.code, 1, 4600) AS snippet
+            FROM chunks c JOIN files f ON f.id = c.file_id
+            JOIN chunks_fts ON chunks_fts.rowid = c.id LEFT JOIN symbols s ON s.id = c.symbol_id
+            WHERE c.id IN ({placeholders})
+        """, ids)
+        by_id = {row["id"]: dict(row) for row in rows}
+        return [by_id[chunk_id] for chunk_id in ids]
+
+    @staticmethod
+    def _lexical(db, query, limit, offset):
         # Keep identifier and path components adjacent within each search term.
         phrases = dict.fromkeys(" ".join(SEARCH_TOKEN.findall(term)) for term in query.split())
         expression = " AND ".join(f'"{phrase}"*' for phrase in phrases if phrase)
         if not expression:
             return []
-        with closing(self._connect()) as db:
-            results = db.execute(
-                """SELECT c.id, f.path, c.start_line, c.end_line, f.language, s.name,
-                          substr(chunks_fts.code, 1, 4600) AS snippet
-                   FROM chunks_fts
-                   JOIN chunks c ON c.id = chunks_fts.rowid
-                   JOIN files f ON f.id = c.file_id
-                   LEFT JOIN symbols s ON s.id = c.symbol_id
-                   WHERE chunks_fts MATCH ?
-                   ORDER BY bm25(chunks_fts, 5.0, 8.0, 1.0), f.path, c.start_line, c.id
-                   LIMIT ? OFFSET ?""",
-                (expression, limit, offset),
-            )
-            return [{**row, "name": row["name"] or row["path"].rsplit("/", 1)[-1]} for row in results]
+        results = db.execute("""
+            SELECT c.id, f.path, c.start_line, c.end_line, f.language, s.name,
+                   substr(chunks_fts.code, 1, 4600) AS snippet
+            FROM chunks_fts
+            JOIN chunks c ON c.id = chunks_fts.rowid
+            JOIN files f ON f.id = c.file_id
+            LEFT JOIN symbols s ON s.id = c.symbol_id
+            WHERE chunks_fts MATCH ?
+            ORDER BY bm25(chunks_fts, 5.0, 8.0, 1.0), f.path, c.start_line, c.id
+            LIMIT ? OFFSET ?
+        """, (expression, limit, offset))
+        return [{**row, "name": row["name"] or row["path"].rsplit("/", 1)[-1]} for row in results]
 
     def source(self, path: str, line: int, limit: int) -> dict | None:
         with closing(self._connect()) as db:
