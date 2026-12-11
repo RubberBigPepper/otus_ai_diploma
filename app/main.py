@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -65,6 +65,22 @@ def source(
     if page is None:
         raise HTTPException(404, "File not found in the index")
     return page
+
+
+@router.get("/api/calls")
+def calls(
+    request: Request,
+    id: Annotated[str | None, Query(min_length=1, max_length=4096)] = None,
+    path: Annotated[str | None, Query(min_length=1, max_length=4096)] = None,
+    line: Annotated[int, Query(ge=1, le=2**31 - 1)] = 1,
+    direction: Literal["in", "out"] = "out",
+):
+    if id is None and (path is None or not valid_source_path(path)):
+        raise HTTPException(400, "Укажите узел или путь к Python-файлу в индексе.")
+    branch = request.app.state.index.calls(node_id=id, path=path, line=line, direction=direction)
+    if branch is None:
+        raise HTTPException(404, "Символ не найден в графе. При необходимости обновите индекс.")
+    return branch
 
 
 def create_app(project_root: Path | str | None = None, data_dir: Path | str | None = None) -> FastAPI:

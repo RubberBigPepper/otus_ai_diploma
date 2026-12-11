@@ -11,7 +11,9 @@ import stat
 from threading import Lock
 from tokenize import detect_encoding
 
+from .calls import create_schema as create_call_schema, get_branch, replace_graph
 from .parsing import SourceParser, chunk_ranges, language_for, source_lines
+from .python_graph import build_graph
 
 
 LOGGER = logging.getLogger(__name__)
@@ -229,6 +231,7 @@ class Index:
         with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
+            create_call_schema(db)
             snapshot = db.execute("SELECT total FROM snapshot WHERE id = 1").fetchone()
             total = snapshot["total"] if snapshot is not None else 0
             self._status = {
@@ -302,6 +305,9 @@ class Index:
                         self._insert_file(db, parser, path, language, digest, source)
                 self._progress(processed=processed)
             db.executemany("DELETE FROM files WHERE id = ?", ((row["id"],) for row in previous.values()))
+            self._progress(phase="calls")
+            graph = build_graph(dict(db.execute("SELECT path, source FROM files WHERE language = 'python'")))
+            replace_graph(db, graph.nodes, graph.edges)
             db.execute("INSERT OR REPLACE INTO snapshot(id, total) VALUES (1, ?)", (len(paths),))
             languages = self._languages(db)
             db.commit()
@@ -339,10 +345,11 @@ class Index:
             )
 
     def search(self, query: str, limit: int, offset: int) -> list[dict]:
-        tokens = SEARCH_TOKEN.findall(query)
-        if not tokens:
+        # Keep identifier and path components adjacent within each search term.
+        phrases = dict.fromkeys(" ".join(SEARCH_TOKEN.findall(term)) for term in query.split())
+        expression = " AND ".join(f'"{phrase}"*' for phrase in phrases if phrase)
+        if not expression:
             return []
-        expression = " AND ".join(f'"{token}"*' for token in dict.fromkeys(tokens))
         with closing(self._connect()) as db:
             results = db.execute(
                 """SELECT c.id, f.path, c.start_line, c.end_line, f.language, s.name,
@@ -374,3 +381,7 @@ class Index:
             "lines": page,
             "total_lines": len(lines),
         }
+
+    def calls(self, *, node_id, path, line, direction):
+        with closing(self._connect()) as db:
+            return get_branch(db, node_id=node_id, path=path, line=line, direction=direction)

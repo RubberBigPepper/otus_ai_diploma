@@ -17,7 +17,7 @@ function element(tag, text, className) {
 }
 
 let sourceRequest = 0;
-async function showSource(path, line) {
+async function showSource(path, line, selectGraph = true) {
   const request = ++sourceRequest;
   const heading = byId("source-path");
   const code = byId("source-code");
@@ -27,6 +27,7 @@ async function showSource(path, line) {
     const source = await api(`/api/source?${new URLSearchParams({path, line})}`);
     if (request !== sourceRequest) return;
     heading.textContent = `${source.path}:${line}`;
+    if (selectGraph) selectGraphSource(path, line);
     source.lines.forEach((text, index) => {
       const number = source.start_line + index;
       const row = element("div", undefined, number === Number(line) ? "source-row selected" : "source-row");

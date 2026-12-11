@@ -26,4 +26,8 @@ input, textarea { min-width: 0; flex: 1; }
 .source-row { display: flex; min-width: max-content; white-space: pre; }
 .source-row.selected { background: var(--highlight); }
 .line-number { width: 5ch; flex: none; border-right: 1px solid var(--border); color: var(--muted); margin-right: 1ch; }
+.source-panel { grid-column: 2; grid-row: 1 / span 3; }
+.call-list { padding-left: 1.2rem; }
+.call-list li { margin: .4rem 0; overflow-wrap: anywhere; }
 @media (max-width: 850px) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 850px) { .source-panel { grid-column: auto; grid-row: auto; } }

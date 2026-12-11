@@ -6,6 +6,7 @@
   <title>Навигатор по коду</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
+  <script src="/static/graph.js" defer></script>
 </head>
 <body>
   <header>
@@ -29,6 +30,18 @@
       <h2 id="source-title">Исходный код</h2>
       <p id="source-path" class="muted" role="status">Выберите результат поиска.</p>
       <div id="source-code" class="source-code" tabindex="0" aria-label="Строки исходника"></div>
+    </section>
+    <section id="graph-panel" class="panel" aria-labelledby="graph-title" hidden>
+      <h2 id="graph-title">Вызовы Python</h2>
+      <form id="graph-form" class="toolbar">
+        <select id="graph-direction" aria-label="Направление обхода">
+          <option value="out">Кого вызывает</option>
+          <option value="in">Кто вызывает</option>
+        </select>
+        <button>Показать дерево</button>
+      </form>
+      <p id="graph-status" class="muted"></p>
+      <div id="graph-tree" aria-live="polite"></div>
     </section>
   </main>
 </body>
