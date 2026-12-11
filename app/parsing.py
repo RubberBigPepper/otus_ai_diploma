@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import ast
 import heapq
 from pathlib import PurePosixPath
+import re
 
 from tree_sitter import Language, Node, Parser
 import tree_sitter_c
@@ -26,7 +27,12 @@ LANGUAGES = {
     ".h++": "cpp",
     ".ipp": "cpp",
     ".tpp": "cpp",
+    ".md": "markdown",
+    ".markdown": "markdown",
 }
+
+MARKDOWN_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*$")
+MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 JAVA_KINDS = {
     "class_declaration": "class",
@@ -143,6 +149,8 @@ class SourceParser:
     def parse(self, path: str, language: str, source: str) -> tuple[str, list[Symbol]]:
         if language == "python":
             return language, _python_symbols(source)
+        if language == "markdown":
+            return language, _markdown_symbols(source)
 
         encoded = source.encode("utf-8")
         root = self.parsers[language].parse(encoded).root_node
@@ -178,7 +186,40 @@ class SourceParser:
         return language, symbols
 
 
-def chunk_ranges(symbols: list[Symbol], line_count: int):
+def _markdown_symbols(source: str) -> list[Symbol]:
+    lines = source_lines(source)
+    headings = []
+    fence = ""
+    for number, raw in enumerate(lines, start=1):
+        marker = MARKDOWN_FENCE.match(raw)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        heading = MARKDOWN_HEADING.match(raw)
+        if heading:
+            name = re.sub(r"\s+#+$", "", heading[2]).strip()
+            headings.append((number, len(heading[1]), name))
+        elif number > 1 and re.fullmatch(r" {0,3}(?:=+|-+)\s*", raw):
+            previous = lines[number - 2].strip()
+            if previous and (not headings or headings[-1][0] != number - 1):
+                headings.append((number - 1, 1 if raw.lstrip().startswith("=") else 2, previous))
+
+    symbols = []
+    parents = []
+    for index, (start, level, name) in enumerate(headings):
+        while parents and parents[-1][0] >= level:
+            parents.pop()
+        end = headings[index + 1][0] - 1 if index + 1 < len(headings) else len(lines)
+        parent = parents[-1][1] if parents else None
+        parents.append((level, _add_symbol(symbols, parent, name, "heading", start, end, " › ")))
+    return symbols
+
+
+def chunk_ranges(symbols: list[Symbol], line_count: int, chunk_lines: int = CHUNK_LINES):
     """Yield inclusive line ranges owned by the innermost symbol, or by the file."""
     if not line_count:
         yield 1, 1, None
@@ -204,8 +245,8 @@ def chunk_ranges(symbols: list[Symbol], line_count: int):
             heapq.heappop(owners)
         owner = -owners[0] if owners else None
         represented.add(owner)
-        for first in range(start, stop, CHUNK_LINES):
-            yield first, min(first + CHUNK_LINES, stop) - 1, owner
+        for first in range(start, stop, chunk_lines):
+            yield first, min(first + chunk_lines, stop) - 1, owner
 
     # Several definitions can occupy the same physical line (e.g. compact Java).
     for index, symbol in enumerate(symbols):

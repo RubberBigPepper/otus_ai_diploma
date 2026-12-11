@@ -13,7 +13,7 @@ from threading import Lock
 from tokenize import detect_encoding
 
 from .calls import create_schema as create_call_schema, get_branch, replace_graph
-from .parsing import SourceParser, chunk_ranges, language_for, source_lines
+from .parsing import CHUNK_LINES, SourceParser, chunk_ranges, language_for, source_lines
 from .python_graph import build_graph
 from . import vectors
 
@@ -386,7 +386,8 @@ class Index:
 
         lines = source_lines(source)
         filename = path.rsplit("/", 1)[-1]
-        for start, end, owner in chunk_ranges(symbols, len(lines)):
+        chunk_lines = 16 if language == "markdown" else CHUNK_LINES
+        for start, end, owner in chunk_ranges(symbols, len(lines), chunk_lines):
             symbol_id = None if owner is None else symbol_ids[owner]
             name = filename if owner is None else symbols[owner].qualified_name
             result = db.execute(
@@ -407,17 +408,23 @@ class Index:
                 lexical = self._lexical(db, query, pool, 0)
                 ranked = vectors.retrieve(db, query, (row["id"] for row in lexical), pool)
                 if ranked is not None:
-                    ranked = list(dict.fromkeys([*exact, *ranked]))
-                    rows = self._by_ids(db, ranked)
+                    scores = dict(ranked)
+                    scores.update({chunk_id: 1 + 1 / rank for rank, chunk_id in enumerate(exact, 1)})
+                    rows = self._by_ids(db, list(dict.fromkeys([*exact, *(chunk_id for chunk_id, _ in ranked)])))
                     distinct = {}
                     for row in rows:
-                        key = (row["path"], row["qualified_name"] or row["id"])
+                        row["score"] = scores[row["id"]]
+                        key = (row["path"], (row["qualified_name"] if row["language"] != "markdown" else None) or row["id"])
                         distinct.setdefault(key, row)
                     return list(distinct.values())[offset:offset + limit], "hybrid"
             if exact:
                 lexical = self._lexical(db, query, len(exact) + limit + offset, 0) if offset < 1000 else []
                 combined = list(dict.fromkeys([*exact, *(row["id"] for row in lexical)]))
-                return self._by_ids(db, combined[offset:offset + limit]), "lexical"
+                scores = {row["id"]: row["score"] for row in lexical}
+                bonus = max(scores.values(), default=0) + 1
+                scores.update({chunk_id: bonus + 1 / rank for rank, chunk_id in enumerate(exact, 1)})
+                rows = self._by_ids(db, combined[offset:offset + limit])
+                return [{**row, "score": scores[row["id"]]} for row in rows], "lexical"
             return self._lexical(db, query, limit, offset), "lexical"
 
     @staticmethod
@@ -443,7 +450,7 @@ class Index:
         rows = db.execute(f"""
             SELECT c.id, f.path, c.start_line, c.end_line, f.language,
                 coalesce(s.name, f.path) AS name, s.qualified_name, hex(f.digest) AS revision,
-                substr(chunks_fts.code, 1, 4600) AS snippet
+                 substr(chunks_fts.code, 1, 4600) AS snippet, chunks_fts.code AS text
             FROM chunks c JOIN files f ON f.id = c.file_id
             JOIN chunks_fts ON chunks_fts.rowid = c.id LEFT JOIN symbols s ON s.id = c.symbol_id
             WHERE c.id IN ({placeholders})
@@ -461,16 +468,43 @@ class Index:
         results = db.execute("""
             SELECT c.id, f.path, c.start_line, c.end_line, f.language, s.name,
                    s.qualified_name, hex(f.digest) AS revision,
-                   substr(chunks_fts.code, 1, 4600) AS snippet
+                   substr(chunks_fts.code, 1, 4600) AS snippet, chunks_fts.code AS text,
+                   -bm25(chunks_fts, 5.0, 8.0, 1.0) AS score
             FROM chunks_fts
             JOIN chunks c ON c.id = chunks_fts.rowid
             JOIN files f ON f.id = c.file_id
             LEFT JOIN symbols s ON s.id = c.symbol_id
             WHERE chunks_fts MATCH ?
-            ORDER BY bm25(chunks_fts, 5.0, 8.0, 1.0), f.path, c.start_line, c.id
+            ORDER BY score DESC, f.path, c.start_line, c.id
             LIMIT ? OFFSET ?
         """, (expression, limit, offset))
         return [{**row, "name": row["name"] or row["path"].rsplit("/", 1)[-1]} for row in results]
+
+    def retrieve(self, query: str, variant: str) -> list[dict]:
+        if variant in {"bm25", "hybrid"}:
+            hits, mode = self.search(query, 12, 0, "hybrid" if variant == "hybrid" else "lexical")
+            if mode == "lexical" and variant == "hybrid":
+                raise RuntimeError("Гибридный поиск недоступен. Переиндексируйте проект с эмбеддингами.")
+            return hits
+        tokens = {token.lower() for token in SEARCH_TOKEN.findall(query)}
+        if not tokens:
+            return []
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            if variant == "vector":
+                scores = vectors.dense_search(db, query, 12)
+                if scores is None:
+                    raise RuntimeError("Векторный индекс недоступен. Переиндексируйте проект.")
+            else:
+                scores = []
+                for chunk_id, path, name, text in db.execute("SELECT rowid, path, name, code FROM chunks_fts"):
+                    words = {token.lower() for token in SEARCH_TOKEN.findall(f"{path} {name} {text}")}
+                    score = len(tokens & words)
+                    if score:
+                        scores.append((chunk_id, score / len(tokens)))
+                scores.sort(key=lambda pair: (-pair[1], pair[0]))
+            scores = dict(scores[:12])
+            return [{**row, "score": scores[row["id"]]} for row in self._by_ids(db, list(scores))]
 
     def source(self, path: str, line: int, limit: int) -> dict | None:
         with closing(self._connect()) as db:

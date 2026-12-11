@@ -69,14 +69,20 @@ def refresh(db, progress):
     return enabled
 
 
-def retrieve(db, query, lexical, top_k):
+def dense_search(db, query, top_k):
     if not query.strip() or not available(db) or os.environ.get("SEMANTIC_ENABLED", "1") == "0":
         return None
     try:
         vector = semantic.embed_query(query)
         with closing(db.execute("SELECT chunk_id, vector FROM embeddings ORDER BY chunk_id")) as rows:
-            dense = semantic.search(vector, rows, top_k=top_k)
+            return semantic.search(vector, rows, top_k=top_k)
     except Exception as error:
         LOGGER.warning("Falling back to lexical search: %s", error)
         return None
-    return [chunk_id for chunk_id, _ in semantic.rrf(lexical, (item[0] for item in dense), top_k=top_k)]
+
+
+def retrieve(db, query, lexical, top_k):
+    dense = dense_search(db, query, top_k)
+    if dense is None:
+        return None
+    return semantic.rrf(lexical, (item[0] for item in dense), top_k=top_k)

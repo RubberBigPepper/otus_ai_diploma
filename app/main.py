@@ -182,7 +182,7 @@ def create_app(project_root: Path | str | None = None, data_dir: Path | str | No
     app = FastAPI(title="Local Source Index", lifespan=lifespan)
     app.mount("/static", OptionalStaticFiles(directory=STATIC_DIR, check_dir=False), name="static")
     app.include_router(router)
-    app.include_router(question_routes(data, lambda question: app.state.index.search(question, 12, 0, "hybrid")[0]))
+    app.include_router(question_routes(data, lambda question, variant: app.state.index.retrieve(question, variant)))
     return app
 
 

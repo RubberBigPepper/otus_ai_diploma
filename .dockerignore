@@ -4,6 +4,7 @@
 .pytest_cache
 .env
 data
+logs
 project
 models
 dist

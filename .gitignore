@@ -4,6 +4,7 @@ __pycache__/
 .env
 *.egg-info/
 /data/
+/logs/
 /project/
 /models/
 dist/

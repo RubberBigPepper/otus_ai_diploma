@@ -1,0 +1,7 @@
+[
+  {"id":"backup","question":"Резервное копирование: во сколько начинается и сколько хранятся снимки?", "facts":[{"file":"operations.md","pattern":"03:20"},{"file":"operations.md","pattern":"\\b21\\b"}]},
+  {"id":"alerts","question":"Уведомления: какой канал для инцидентов и сколько времени на ответ?", "facts":[{"file":"operations.md","pattern":"ops-alerts"},{"file":"operations.md","pattern":"\\b15\\b"}]},
+  {"id":"queue","question":"Очередь: сколько повторов после временной ошибки и какова пауза?", "facts":[{"file":"operations.md","pattern":"\\b4\\b|четыре"},{"file":"operations.md","pattern":"\\b45\\b"}]},
+  {"id":"build","question":"Сборка: какой инструмент используется и какой командой проверяется результат?", "facts":[{"file":"workflow.md","pattern":"\\bgradle\\b"},{"file":"workflow.md","pattern":"gradle\\s+check"}]},
+  {"id":"publish","question":"Публикация: где хранятся тестовые и производственные сборки?", "facts":[{"file":"workflow.md","pattern":"preview-artifacts"},{"file":"workflow.md","pattern":"release-artifacts"}]}
+]
