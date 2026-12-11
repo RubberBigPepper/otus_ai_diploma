@@ -20,11 +20,11 @@ def main():
                             ("mean_ms", -1), ("mean_tokens", -1)):
         old, new = (report["summary"][name] for report in (before, after))
         if old is None or new is None:
-            print(f"{name}: unavailable ({old} → {new})")
+            print(f"{name}: unavailable ({old} -> {new})")
             continue
         difference = new - old
         outcome = "unchanged" if difference == 0 else "better" if difference * direction > 0 else "worse"
-        print(f"{name}: {old:.3f} → {new:.3f} ({difference:+.3f}; {outcome})")
+        print(f"{name}: {old:.3f} -> {new:.3f} ({difference:+.3f}; {outcome})")
 
 
 if __name__ == "__main__":

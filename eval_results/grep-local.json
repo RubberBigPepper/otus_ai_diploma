@@ -1,0 +1,226 @@
+{
+  "name": "grep-local",
+  "questions": "questions.json",
+  "question_set_sha256": "f909ca0b38b3e30c544de0b6eb06083fd2db1aa47e7a8bfff42df1efbf31aea3",
+  "model": "qwen3:8b",
+  "summary": {
+    "fact_recall_at_5": 1.0,
+    "correct_answers": 1.0,
+    "mean_ms": 2566.11,
+    "mean_tokens": 174.2,
+    "questions_with_usage": 5,
+    "errors": 0
+  },
+  "rows": [
+    {
+      "id": "backup",
+      "question": "Резервное копирование: во сколько начинается и сколько хранятся снимки?",
+      "elapsed_ms": 3285.28,
+      "usage": {
+        "prompt_tokens": 203,
+        "prompt_tokens_details": {
+          "cached_tokens": 202
+        },
+        "completion_tokens": 31,
+        "total_tokens": 234
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "03:20",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b21\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Резервное копирование начинается в 03:20 UTC, снимки хранятся 21 день.",
+      "top5": [
+        {
+          "file": "operations.md",
+          "text": "\n## Резервное копирование\n\nРезервное копирование начинается в 03:20 UTC. Снимки хранятся 21 день.\n",
+          "score": 1
+        },
+        {
+          "file": "operations.md",
+          "text": "\nРезервное копирование начинается в 03:20 UTC. Снимки хранятся 21 день.\n\n## Уведомления\n",
+          "score": 1
+        }
+      ]
+    },
+    {
+      "id": "alerts",
+      "question": "Уведомления: какой канал для инцидентов и сколько времени на ответ?",
+      "elapsed_ms": 2340.25,
+      "usage": {
+        "prompt_tokens": 138,
+        "prompt_tokens_details": {
+          "cached_tokens": 137
+        },
+        "completion_tokens": 22,
+        "total_tokens": 160
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "ops-alerts",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b15\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Для инцидентов используется канал ops-alerts, ответ в течение 15 минут.",
+      "top5": [
+        {
+          "file": "operations.md",
+          "text": "\n## Уведомления\n\nДля срочных инцидентов используется канал ops-alerts. Дежурный отвечает в течение 15 минут.\n",
+          "score": 1
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "question": "Очередь: сколько повторов после временной ошибки и какова пауза?",
+      "elapsed_ms": 2212.47,
+      "usage": {
+        "prompt_tokens": 136,
+        "prompt_tokens_details": {
+          "cached_tokens": 135
+        },
+        "completion_tokens": 23,
+        "total_tokens": 159
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "\\b4\\b|четыре",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b45\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "После временной ошибки повторов 4, пауза 45 секунд.",
+      "top5": [
+        {
+          "file": "operations.md",
+          "text": "\n## Очередь\n\nПри временной ошибке задача повторяется 4 раза. Интервал между попытками — 45 секунд.",
+          "score": 1
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "question": "Сборка: какой инструмент используется и какой командой проверяется результат?",
+      "elapsed_ms": 2439.94,
+      "usage": {
+        "prompt_tokens": 132,
+        "prompt_tokens_details": {
+          "cached_tokens": 131
+        },
+        "completion_tokens": 23,
+        "total_tokens": 155
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "workflow.md",
+          "pattern": "\\bgradle\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "workflow.md",
+          "pattern": "gradle\\s+check",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Инструмент: Gradle. Команда для проверки результата: `gradle check`.",
+      "top5": [
+        {
+          "file": "workflow.md",
+          "text": "\n## Сборка\n\nДля сборки используется Gradle. Проверка результата запускается командой `gradle check`.\n",
+          "score": 1
+        }
+      ]
+    },
+    {
+      "id": "publish",
+      "question": "Публикация: где хранятся тестовые и производственные сборки?",
+      "elapsed_ms": 2552.61,
+      "usage": {
+        "prompt_tokens": 138,
+        "prompt_tokens_details": {
+          "cached_tokens": 137
+        },
+        "completion_tokens": 25,
+        "total_tokens": 163
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "workflow.md",
+          "pattern": "preview-artifacts",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "workflow.md",
+          "pattern": "release-artifacts",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Тестовые сборки хранятся в каталоге preview-artifacts, а производственные — в release-artifacts.",
+      "top5": [
+        {
+          "file": "workflow.md",
+          "text": "\n## Публикация\n\nТестовые сборки публикуются в каталоге preview-artifacts. Производственные сборки хранятся в release-artifacts.\n",
+          "score": 1
+        }
+      ]
+    }
+  ]
+}

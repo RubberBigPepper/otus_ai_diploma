@@ -5,14 +5,14 @@ import os
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from .rag import RagSettings, answer_question, load_settings, save_settings
 
-SearchVariant = Literal["simple", "bm25", "vector", "hybrid"]
+SearchVariant = Literal["simple", "bm25", "bm25-or", "vector", "hybrid"]
 
 
 class SettingsInput(BaseModel):
@@ -69,7 +69,7 @@ def question_routes(data_dir: Path, retrieve: Callable[[str, str], list[dict]]) 
         failure = None
         result = {}
         try:
-            if variant not in {"simple", "bm25", "vector", "hybrid"}:
+            if variant not in get_args(SearchVariant):
                 raise HTTPException(500, "Некорректный RAG_VARIANT.")
             try:
                 hits = retrieve(question, variant)

@@ -1,0 +1,231 @@
+{
+  "name": "bm25-or",
+  "questions": "questions.json",
+  "question_set_sha256": "f909ca0b38b3e30c544de0b6eb06083fd2db1aa47e7a8bfff42df1efbf31aea3",
+  "model": "qwen3:8b",
+  "summary": {
+    "fact_recall_at_5": 1.0,
+    "correct_answers": 1.0,
+    "mean_ms": 12317.38,
+    "mean_tokens": 433,
+    "questions_with_usage": 5,
+    "errors": 0
+  },
+  "rows": [
+    {
+      "id": "backup",
+      "question": "Резервное копирование: во сколько начинается и сколько хранятся снимки?",
+      "elapsed_ms": 22923.7,
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 37,
+        "total_tokens": 451
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "03:20",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b21\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Резервное копирование начинается в 03:20 UTC [S1]. Снимки хранятся 21 день [S1].",
+      "top5": [
+        {
+          "file": "operations.md",
+          "text": "## Резервное копирование\n\nРезервное копирование начинается в 03:20 UTC. Снимки хранятся 21 день.\n",
+          "score": 10.081460098034523
+        },
+        {
+          "file": "workflow.md",
+          "text": "## Публикация\n\nТестовые сборки публикуются в каталоге preview-artifacts. Производственные сборки хранятся в release-artifacts.\n",
+          "score": 0.840850071624144
+        }
+      ]
+    },
+    {
+      "id": "alerts",
+      "question": "Уведомления: какой канал для инцидентов и сколько времени на ответ?",
+      "elapsed_ms": 9329.06,
+      "usage": {
+        "prompt_tokens": 393,
+        "completion_tokens": 34,
+        "total_tokens": 427
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "ops-alerts",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b15\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Для инцидентов используется канал **ops-alerts**, и дежурный отвечает в течение **15 минут** [S1].",
+      "top5": [
+        {
+          "file": "operations.md",
+          "text": "## Уведомления\n\nДля срочных инцидентов используется канал ops-alerts. Дежурный отвечает в течение 15 минут.\n",
+          "score": 6.92870338404824
+        },
+        {
+          "file": "workflow.md",
+          "text": "## Сборка\n\nДля сборки используется Gradle. Проверка результата запускается командой `gradle check`.\n",
+          "score": 0.9060884392501551
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "question": "Очередь: сколько повторов после временной ошибки и какова пауза?",
+      "elapsed_ms": 7185.5,
+      "usage": {
+        "prompt_tokens": 259,
+        "completion_tokens": 34,
+        "total_tokens": 293
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "\\b4\\b|четыре",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b45\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "После временной ошибки выполняется 4 повтора [S1]. Пауза между попытками составляет 45 секунд.",
+      "top5": [
+        {
+          "file": "operations.md",
+          "text": "## Очередь\n\nПри временной ошибке задача повторяется 4 раза. Интервал между попытками — 45 секунд.",
+          "score": 4.6140661884137195
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "question": "Сборка: какой инструмент используется и какой командой проверяется результат?",
+      "elapsed_ms": 9520.41,
+      "usage": {
+        "prompt_tokens": 392,
+        "completion_tokens": 30,
+        "total_tokens": 422
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "workflow.md",
+          "pattern": "\\bgradle\\b",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "workflow.md",
+          "pattern": "gradle\\s+check",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Для сборки используется Gradle. Проверка результата запускается командой `gradle check` [S1].",
+      "top5": [
+        {
+          "file": "workflow.md",
+          "text": "## Сборка\n\nДля сборки используется Gradle. Проверка результата запускается командой `gradle check`.\n",
+          "score": 5.520154627663875
+        },
+        {
+          "file": "operations.md",
+          "text": "## Уведомления\n\nДля срочных инцидентов используется канал ops-alerts. Дежурный отвечает в течение 15 минут.\n",
+          "score": 0.8832458735547732
+        }
+      ]
+    },
+    {
+      "id": "publish",
+      "question": "Публикация: где хранятся тестовые и производственные сборки?",
+      "elapsed_ms": 12628.23,
+      "usage": {
+        "prompt_tokens": 541,
+        "completion_tokens": 31,
+        "total_tokens": 572
+      },
+      "recall_at_5": 1,
+      "correct": true,
+      "facts": [
+        {
+          "file": "workflow.md",
+          "pattern": "preview-artifacts",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        },
+        {
+          "file": "workflow.md",
+          "pattern": "release-artifacts",
+          "top5": true,
+          "retrieved": true,
+          "packed": true,
+          "answered": true
+        }
+      ],
+      "answer": "Тестовые сборки хранятся в каталоге `preview-artifacts`, а производственные — в `release-artifacts` [S1].",
+      "top5": [
+        {
+          "file": "workflow.md",
+          "text": "## Публикация\n\nТестовые сборки публикуются в каталоге preview-artifacts. Производственные сборки хранятся в release-artifacts.\n",
+          "score": 7.909615248989814
+        },
+        {
+          "file": "workflow.md",
+          "text": "## Сборка\n\nДля сборки используется Gradle. Проверка результата запускается командой `gradle check`.\n",
+          "score": 0.9060884392501551
+        },
+        {
+          "file": "operations.md",
+          "text": "## Резервное копирование\n\nРезервное копирование начинается в 03:20 UTC. Снимки хранятся 21 день.\n",
+          "score": 0.8832458735547732
+        }
+      ]
+    }
+  ]
+}

@@ -19,7 +19,7 @@ LLM_MODEL=qwen3:8b
 ```
 
 Укажите абсолютный путь к папке проекта в переменной `CODE_PROJECT_DIR` (или
-создайте файл `.env` рядом с `compose.yaml`, в Windows используйте `/` в пути):
+создайте файл `.env` рядом с `docker-compose.yml`, в Windows используйте `/` в пути):
 
 ```dotenv
 CODE_PROJECT_DIR=D:/code/my-repository
@@ -129,6 +129,7 @@ python eval/proxy.py --host 0.0.0.0
 ```console
 python eval/run.py --name simple
 python eval/run.py --name bm25
+python eval/run.py --name bm25-or
 python eval/run.py --name vector
 python eval/run.py --name hybrid
 python eval/compare.py eval_results/simple.json eval_results/hybrid.json
@@ -143,7 +144,7 @@ python eval/compare.py eval_results/simple.json eval_results/hybrid.json
 авторского отчёта — в [REPORT.md](REPORT.md).
 
 Если официальный клиент передаёт только `question`, задайте `RAG_VARIANT`
-в окружении приложения (`simple`, `bm25`, `vector` или `hybrid`) для каждого
+в окружении приложения (`simple`, `bm25`, `bm25-or`, `vector` или `hybrid`) для каждого
 прогона. Метка `--name` официального клиента сама режим приложения не меняет.
 
 ```sh

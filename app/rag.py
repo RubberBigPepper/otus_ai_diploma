@@ -281,6 +281,7 @@ def answer_question(
             return context_limit
         return {**result, "status": "no_hits", "answer": "Подходящие фрагменты кода не найдены."}
     user_prompt = prefix + ",".join(texts) + suffix
+    result["context_sources"] = sources
     result["context_budget"] = {
         "method": "utf8_bytes_approximation",
         "estimated_prompt_tokens": _byte_count(_SYSTEM_PROMPT) + _byte_count(user_prompt),
@@ -310,7 +311,6 @@ def answer_question(
 
     answer = _CITATION.sub(verify_citation, answer).strip()
     if not answer:
-        return {**result, "status": "error", "error": "Ollama не вернула содержательный ответ."}
+        return {**result, "status": "error", "error": "Ollama не вернула содержательный ответ.", "usage": usage}
     return {**result, "status": "ok" if cited else "unverified", "answer": answer, "usage": usage,
-            "context_sources": sources,
             "sources": list(cited.values()), "truncated": truncated}

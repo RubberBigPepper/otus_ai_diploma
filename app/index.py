@@ -459,10 +459,14 @@ class Index:
         return [by_id[chunk_id] for chunk_id in ids]
 
     @staticmethod
-    def _lexical(db, query, limit, offset):
-        # Keep identifier and path components adjacent within each search term.
-        phrases = dict.fromkeys(" ".join(SEARCH_TOKEN.findall(term)) for term in query.split())
-        expression = " AND ".join(f'"{phrase}"*' for phrase in phrases if phrase)
+    def _lexical(db, query, limit, offset, *, match_any=False):
+        if match_any:
+            tokens = sorted({token.lower() for token in SEARCH_TOKEN.findall(query)})
+            expression = " OR ".join(f'"{token}"' for token in tokens)
+        else:
+            # Keep identifier and path components adjacent within each search term.
+            phrases = dict.fromkeys(" ".join(SEARCH_TOKEN.findall(term)) for term in query.split())
+            expression = " AND ".join(f'"{phrase}"*' for phrase in phrases if phrase)
         if not expression:
             return []
         results = db.execute("""
@@ -491,6 +495,8 @@ class Index:
             return []
         with closing(self._connect()) as db:
             db.execute("BEGIN")
+            if variant == "bm25-or":
+                return self._lexical(db, query, 12, 0, match_any=True)
             if variant == "vector":
                 scores = vectors.dense_search(db, query, 12)
                 if scores is None:

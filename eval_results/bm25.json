@@ -1,0 +1,176 @@
+{
+  "name": "bm25",
+  "questions": "questions.json",
+  "question_set_sha256": "f909ca0b38b3e30c544de0b6eb06083fd2db1aa47e7a8bfff42df1efbf31aea3",
+  "model": "qwen3:8b",
+  "summary": {
+    "fact_recall_at_5": 0.0,
+    "correct_answers": 0.0,
+    "mean_ms": 15.73,
+    "mean_tokens": 0,
+    "questions_with_usage": 5,
+    "errors": 0
+  },
+  "rows": [
+    {
+      "id": "backup",
+      "question": "Резервное копирование: во сколько начинается и сколько хранятся снимки?",
+      "elapsed_ms": 5.3,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0
+      },
+      "recall_at_5": 0,
+      "correct": false,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "03:20",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b21\\b",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        }
+      ],
+      "answer": "Подходящие фрагменты кода не найдены.",
+      "top5": []
+    },
+    {
+      "id": "alerts",
+      "question": "Уведомления: какой канал для инцидентов и сколько времени на ответ?",
+      "elapsed_ms": 25.92,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0
+      },
+      "recall_at_5": 0,
+      "correct": false,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "ops-alerts",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b15\\b",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        }
+      ],
+      "answer": "Подходящие фрагменты кода не найдены.",
+      "top5": []
+    },
+    {
+      "id": "queue",
+      "question": "Очередь: сколько повторов после временной ошибки и какова пауза?",
+      "elapsed_ms": 16.07,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0
+      },
+      "recall_at_5": 0,
+      "correct": false,
+      "facts": [
+        {
+          "file": "operations.md",
+          "pattern": "\\b4\\b|четыре",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        },
+        {
+          "file": "operations.md",
+          "pattern": "\\b45\\b",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        }
+      ],
+      "answer": "Подходящие фрагменты кода не найдены.",
+      "top5": []
+    },
+    {
+      "id": "build",
+      "question": "Сборка: какой инструмент используется и какой командой проверяется результат?",
+      "elapsed_ms": 16.15,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0
+      },
+      "recall_at_5": 0,
+      "correct": false,
+      "facts": [
+        {
+          "file": "workflow.md",
+          "pattern": "\\bgradle\\b",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        },
+        {
+          "file": "workflow.md",
+          "pattern": "gradle\\s+check",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        }
+      ],
+      "answer": "Подходящие фрагменты кода не найдены.",
+      "top5": []
+    },
+    {
+      "id": "publish",
+      "question": "Публикация: где хранятся тестовые и производственные сборки?",
+      "elapsed_ms": 15.21,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0
+      },
+      "recall_at_5": 0,
+      "correct": false,
+      "facts": [
+        {
+          "file": "workflow.md",
+          "pattern": "preview-artifacts",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        },
+        {
+          "file": "workflow.md",
+          "pattern": "release-artifacts",
+          "top5": false,
+          "retrieved": false,
+          "packed": false,
+          "answered": false
+        }
+      ],
+      "answer": "Подходящие фрагменты кода не найдены.",
+      "top5": []
+    }
+  ]
+}

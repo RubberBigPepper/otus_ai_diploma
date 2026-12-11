@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 
 
 HERE = Path(__file__).resolve().parent
-VARIANTS = ("simple", "bm25", "vector", "hybrid")
+VARIANTS = ("simple", "bm25", "bm25-or", "vector", "hybrid")
 GREP_PROMPT = "Ответь кратко на языке вопроса, используя только данные из файлов. Если данных нет, так и скажи."
 
 
@@ -120,7 +120,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"name": name, "questions": args.questions.name, "question_set_sha256": hashlib.sha256(question_bytes).hexdigest(),
               "model": model, "summary": summary, "rows": rows}
-    (args.output / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (args.output / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                                             encoding="utf-8", newline="\n")
     print(json.dumps(summary, indent=2))
     return 1 if summary["errors"] else 0
 
